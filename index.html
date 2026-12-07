@@ -40,6 +40,8 @@ body.focus #main{filter:blur(14px) brightness(.6)}
 #splash .tap{position:absolute;bottom:calc(max(5vh,28px) + min(17vw,128px)*.6 + 34px);font-size:11px;letter-spacing:.3em;color:rgba(255,255,255,.75);animation:pulse 2.4s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.35}}
 body.focus #splash{opacity:0}
+/* 載入中先隱藏 LOGO 與按鈕，等排版完成再淡入，避免一開始跑版 */
+body.boot #splash,body.boot #menuBtn{opacity:0!important;transition:none!important}
 body.splash #hint{opacity:0}
 
 #fcap{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + max(4.5vh,22px));z-index:22;text-align:center;padding:0 24px;pointer-events:none;opacity:0;transform:translateY(8px);transition:opacity .45s ease,transform .45s ease;color:#fff;text-shadow:0 1px 12px rgba(0,0,0,.35)}
@@ -114,7 +116,7 @@ body.pointer{cursor:pointer}
 #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;letter-spacing:.2em;color:#888;transition:opacity .8s}
 </style>
 </head>
-<body class="splash">
+<body class="splash boot">
 <div id="bg"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
 <canvas id="main"></canvas>
 <canvas id="focus"></canvas>
@@ -124,7 +126,7 @@ body.pointer{cursor:pointer}
 <div id="splash" role="img" aria-label="2026 Shopping Design Award Taiwan Design BEST100"><img id="lgTitle" src="assets/lg_title.png" alt=""><img id="lgVert" src="assets/lg_vert.png" alt=""><img id="lgYear" src="assets/lg_year.png" alt=""><img id="lgMark" src="assets/lg_mark.png" alt=""></div>
 <div id="loading">LOADING</div>
 
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="importmap">{"imports":{"three":"./lib/three/build/three.module.js","three/addons/":"./lib/three/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
@@ -474,8 +476,14 @@ BG_ROSTER.forEach((t,j)=>{ const i=chars.length, c=makeChar(t,i,1.3+Math.random(
   const sp=.25*c.sp; c.vel=new V3(rand(-1,1)*sp,rand(-.5,.5)*sp,rand(-.2,.2)*sp); c.spinSp=rand(.05,.14)*c.sp*(Math.random()<.5?-1:1);
   c.root.rotation.set(rand(-.15,.15),rand(0,6.28),rand(-.15,.15)); c.baseRot=c.root.rotation.clone(); });
 function freeBooks(){ return books.filter(b=>!b.away&&!b.hidden); }
+/* 書是否落在鏡頭前方的近景區（角色不挑這些書，避免從鏡頭前閃過） */
+var CAM_READY=false;
+function nearCam(b){ if(!CAM_READY) return false; const F=new V3(0,0,-1).applyQuaternion(cam.quaternion), R=new V3(1,0,0).applyQuaternion(cam.quaternion), U=new V3(0,1,0).applyQuaternion(cam.quaternion);
+  const d=b.obj.position.clone().sub(cam.position), z=d.dot(F); if(z<-1||z>Math.max(3.4,(view.maxD||4)-.3)) return false;
+  const hh=Math.tan(THREE.MathUtils.degToRad(cam.fov/2))*Math.max(.3,z)+1.2, hw=hh*cam.aspect+.6;
+  return Math.abs(d.dot(R))<hw&&Math.abs(d.dot(U))<hh; }
 function pickNext(c,first){
-  const fb=freeBooks(); if(!fb.length) return;
+  const fb=freeBooks().filter(b=>!nearCam(b)); if(!fb.length) return;
   const taken=b=>chars.some(o=>o!==c&&!o.bg&&(o.book===b||(o.hop&&o.hop.to===b)));
   const freeFb=fb.filter(b=>!taken(b)), pool=freeFb.length?freeFb:fb;   /* 一本書只給一隻角色，避免擠在一起 */
   let book=c.book; if(!book||book.away||book.hidden||(taken(book)&&freeFb.length)) book=pool.slice().sort((p,q)=>p.obj.position.distanceTo(c.root.position)-q.obj.position.distanceTo(c.root.position))[Math.floor(Math.random()*3)]||fb[0];
@@ -534,7 +542,7 @@ function avoidTarget(pos,r,limitZ,out){
 }
 function computeAvoid(dt){
   camF.set(0,0,-1).applyQuaternion(cam.quaternion); camR.set(1,0,0).applyQuaternion(cam.quaternion); camU.set(0,1,0).applyQuaternion(cam.quaternion);
-  const active=state==="field"&&!window.__noAvoid;
+  const active=(state==="field"||state==="splash")&&!window.__noAvoid;
   /* 正在看的書：鎖定縮放的那本，否則畫面中央最近的那本 */
   /* 正在看的書（縮放鎖定、選單帶到中間、起始畫面那本）；畫面移開後就失效 */
   let T=viewTarget&&!viewTarget.hidden&&!viewTarget.away?viewTarget:null, tz=1e9;
@@ -834,6 +842,13 @@ function startView(smooth){
   view.vx=view.vy=0; view.glide=false;
 }
 startView(false);
+/* 一開始：先把鏡頭放到起始位置，再把角色放到不在近景的書上，避讓量直接到位（不從畫面前方滑過） */
+cam.position.set(view.x,view.y,view.z); cam.lookAt(view.x,view.y,view.z-10); cam.updateMatrixWorld(); CAM_READY=true;
+for(const c of chars){ if(c.bg) continue; if(!c.book||nearCam(c.book)||c.book===viewTarget){ c.book=null; pickNext(c,true); } }
+{ camF.set(0,0,-1).applyQuaternion(cam.quaternion); camR.set(1,0,0).applyQuaternion(cam.quaternion); camU.set(0,1,0).applyQuaternion(cam.quaternion);
+  const tz=viewTarget?viewTarget.base.clone().sub(cam.position).dot(camF):4, lim=Math.max(1.1,tz-.45);
+  for(const b of books){ if(b===viewTarget) continue; b.avoid=b.avoid||new V3(); avoidTarget(b.base,.62,lim,b.avoid); }
+  for(const c of chars){ if(c.bg) continue; const p=c.root.position.clone(); p.y+=c.h*.5; avoidTarget(p,c.r,Math.max(lim,1.6),c.avoid); } }
 const halfH=z=>Math.tan(THREE.MathUtils.degToRad(cam.fov/2))*z;
 function clampView(){ view.tx=clamp(view.tx,-16,16); view.ty=clamp(view.ty,-8,8); view.tz=clamp(view.tz,-13,view.zCap??7.2); }   /* 最遠只能拉到約 4~5 本書的寬度 */
 let zoomLock=null; const mouse={x:innerWidth/2,y:innerHeight/2,nx:0,ny:0};
@@ -1095,6 +1110,7 @@ function layoutLogo(){
   Object.assign(catsEl.style,{right:(50*k-28)+"px",top:top+"px",bottom:bottom+"px",width:(Math.min(mw,W<700?W*.6:340)+28)+"px"});
 }
 addEventListener("resize",layoutLogo); layoutLogo();
+Promise.all([...document.querySelectorAll("#splash img")].map(im=>im.complete?0:new Promise(r=>{im.onload=im.onerror=r;}))).then(()=>{ layoutLogo(); requestAnimationFrame(()=>requestAnimationFrame(()=>document.body.classList.remove("boot"))); });
 
 /* ================= 主迴圈 ================= */
 

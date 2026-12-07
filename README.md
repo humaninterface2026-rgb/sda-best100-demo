@@ -4,7 +4,7 @@
 
 - 網址：https://humaninterface2026-rgb.github.io/sda-best100-demo/
 - 設計：日目視覺藝術
-- 技術：純靜態網頁（`index.html` + `assets/`），3D 用 three.js 0.160（jsDelivr CDN），字型 Noto Sans TC（Google Fonts）
+- 技術：純靜態網頁（`index.html` + `assets/`），3D 用 three.js 0.160（放在 `lib/three/`，官方原檔，MIT 授權），字型 Noto Sans TC（Google Fonts）
 
 ## 本機預覽
 
