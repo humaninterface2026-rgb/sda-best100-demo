@@ -386,6 +386,7 @@ function makeChar(type,idx,size){
 const vA=new V3(), vB=new V3(), vC=new V3(), qA=new THREE.Quaternion(), qZ=new THREE.Quaternion(), ZAX=new V3(0,0,1);
 /* 尺寸：目前大小為最小，最大到 3 倍；偏向小尺寸 */
 const sizeRand=()=>1+Math.pow(Math.random(),1.6)*2;
+for(const b of books) floatBook(b,0);   /* 先把書放到定位（第一個畫格之前書都還在原點），角色的起始落點才算得對 */
 ROSTER.forEach((t,i)=>{ const c=makeChar(t,i,sizeRand()); chars.push(c); c.book=books[Math.floor((i+.5)/ROSTER.length*N)]; pickNext(c,true); });
 BG_ROSTER.forEach((t,j)=>{ const i=chars.length, c=makeChar(t,i,1.3+Math.random()*1.7); chars.push(c); c.bg=true;
   c.root.position.set(rand(-22,22),rand(-10,10),rand(-20,-12));
@@ -398,17 +399,32 @@ function nearCam(b){ if(!CAM_READY) return false; const F=new V3(0,0,-1).applyQu
   const d=b.obj.position.clone().sub(cam.position), z=d.dot(F); if(z<-1||z>Math.max(3.4,(view.maxD||4)-.3)) return false;
   const hh=Math.tan(THREE.MathUtils.degToRad(cam.fov/2))*Math.max(.3,z)+1.2, hw=hh*cam.aspect+.6;
   return Math.abs(d.dot(R))<hw&&Math.abs(d.dot(U))<hh; }
-function pickNext(c,first){
-  const fb=freeBooks().filter(b=>!nearCam(b)); if(!fb.length) return;
+function pickNext(c,first,escape){
+  const gb=CAM_READY?GUARD.book:null, midAir=c.state==="hop";   /* 對焦保護：不選鏡頭正在對焦的那本書；空中改道時不折返 */
+  let fb=freeBooks().filter(b=>!nearCam(b)&&b!==gb); if(!fb.length) fb=freeBooks(); if(!fb.length) return;
   const taken=b=>chars.some(o=>o!==c&&!o.bg&&(o.book===b||(o.hop&&o.hop.to===b)));
   const freeFb=fb.filter(b=>!taken(b)), pool=freeFb.length?freeFb:fb;   /* 一本書只給一隻角色，避免擠在一起 */
-  let book=c.book; if(!book||book.away||book.hidden||(taken(book)&&freeFb.length)) book=pool.slice().sort((p,q)=>p.obj.position.distanceTo(c.root.position)-q.obj.position.distanceTo(c.root.position))[Math.floor(Math.random()*3)]||fb[0];
+  let book=midAir?null:c.book; if(!book||book.away||book.hidden||book===gb||(taken(book)&&freeFb.length)) book=pool.slice().sort((p,q)=>p.obj.position.distanceTo(c.root.position)-q.obj.position.distanceTo(c.root.position))[Math.floor(Math.random()*3)]||fb[0];
   if(!first && Math.random()<.42){ const opts=pool.filter(o=>o!==book).sort((p,q)=>p.base.distanceTo(book.base)-q.base.distanceTo(book.base)).slice(0,5); if(opts.length) book=opts[Math.floor(Math.random()*opts.length)]; }
   const big=c.size>1.8, s=Math.random();
   const st= big? (s<.55?"float":"push") : (s<.4?"perch": s<.6?"push": s<.8?"cling":"float");
+  const o0=c.lx, o1=c.side, o2=c.ly;
   c.lx=rand(-.18,.18); c.side=Math.random()<.5?-1:1; c.ly=rand(-.25,.25);
+  /* 對焦保護：落點和跳躍路徑都不能擋在「鏡頭→對焦的書」之間，也不從鏡頭前方掠過；不行就換一本，都不行就先待著 */
+  if(CAM_READY){
+    if(escape&&c.avoid&&c.avoid.lengthSq()>0){   /* 讓開中的角色：從目前看到的位置評估、起跳（讓開的速度留在彈簧裡，不會突然停住） */
+      c.root.position.add(c.avoid); if(c.prev) c.prev.add(c.avoid); c.avoid.set(0,0,0); }
+    const dd=b=>b.obj.position.distanceTo(c.root.position);
+    let cands=[book,...pool.filter(b=>b!==book).sort((p,q)=>dd(p)-dd(q)).slice(0,13)];
+    if(midAir&&cands.includes(c.book)) cands=cands.filter(b=>b!==c.book).concat([c.book]);
+    let best=null, bestS=1e9;
+    for(const b of cands){ const sc=routeScore(c,b,st,first,escape); if(sc<bestS){ bestS=sc; best=b; } if(sc===0) break; }
+    const stay=c.book&&!c.book.away&&!c.book.hidden&&c.book!==gb;
+    if(bestS>0&&!first&&!escape&&stay&&!midAir){ c.lx=o0; c.side=o1; c.ly=o2; c.timer=rand(.8,1.6); return; }
+    if(best) book=best;
+  }
   if(first){ c.book=book; c.state=st; c.timer=rand(4,9); anchorPoint(c,book,vB,st); c.root.position.copy(vB); return; }
-  startHop(c,book,st);
+  startHop(c,book,st,escape);
 }
 function anchorPoint(c,b,out,st=c.state){
   const H=HALF, w=c.r*.9;
@@ -418,13 +434,15 @@ function anchorPoint(c,b,out,st=c.state){
   else { const a=c.orbit, R=1+c.r*1.3; out.set(Math.cos(a)*R,Math.sin(a*1.3)*.5-c.h*.4,Math.sin(a)*(.6+c.r*.6)); }
   return b.obj.localToWorld(out).add(c.sep);
 }
-function startHop(c,target,st){
-  anchorPoint(c,target,vB,st); const dist=c.root.position.distanceTo(vB);
+function startHop(c,target,st,esc){
+  anchorPoint(c,target,vB,st); const dist=c.root.position.distanceTo(vB), mid=c.state==="hop";
   c.hop={from:c.root.position.clone(),fromQ:c.root.quaternion.clone(),to:target,st,t:0,
-    anti:.32*Math.sqrt(c.size),                       /* 預備動作（蹲） */
-    dur:(rand(.9,1.2)+dist*.1)*Math.pow(c.size,.8),   /* 尺寸越大越慢 */
-    H:.7+dist*.18, dirX:Math.sign(vB.x-c.root.position.x)||1};
-  c.state="hop";
+    anti:mid?0:.32*Math.sqrt(c.size),                 /* 預備動作（蹲）；空中改道時不蹲 */
+    dur:((mid?1.05:rand(.9,1.2))+dist*.1)*Math.pow(c.size,.8),   /* 尺寸越大越慢；空中改道用固定時間，和路徑檢查一致 */
+    H:.7+dist*.18, dirX:Math.sign(vB.x-c.root.position.x)||1, esc:!!esc};
+  if(mid&&c.prev){ const h=c.hop; vA.subVectors(vB,h.from).multiplyScalar(.55/h.dur); vA.y+=4*h.H/h.dur;   /* 空中改道：接續目前的速度，不會突然往上彈 */
+    h.dv=c.vel.clone().sub(vA); if(h.dv.length()>6) h.dv.setLength(6); }
+  c.state="hop"; c.escape=false;
 }
 function driftChar(c,dt){
   /* 背景角色：碰到邊界時緩慢轉向，不瞬移 */
@@ -462,13 +480,17 @@ function computeAvoid(dt){
   /* 正在看的書：鎖定縮放的那本，否則畫面中央最近的那本 */
   /* 正在看的書（縮放鎖定、選單帶到中間、起始畫面那本）；畫面移開後就失效 */
   let T=viewTarget&&!viewTarget.hidden&&!viewTarget.away?viewTarget:null, tz=1e9;
+  /* 是否還在看這本：以鏡頭「要去的位置」判斷——選單帶過去、還在飛的途中不會被取消；使用者把畫面移開才取消 */
+  if(T){ const q=T.obj.position, dz=view.tz-q.z; if(dz<.5||Math.abs(q.x-view.tx)>dz*.45||Math.abs(q.y-view.ty)>dz*.45){ T=null; viewTarget=null; } }
+  const VT=T;
   if(T){ avV.subVectors(T.obj.position,cam.position); tz=avV.dot(camF); const lx=avV.dot(camR), ly=avV.dot(camU);
-    if(tz<.5||Math.abs(lx)>tz*.45||Math.abs(ly)>tz*.45){ T=null; viewTarget=null; tz=1e9; } }
+    if(tz<.5||Math.abs(lx)>tz*.45||Math.abs(ly)>tz*.45){ T=null; tz=1e9; } }   /* 鏡頭還沒到：這一刻的避讓先照一般情況 */
+  updateGuard(dt,VT);
   const lim=T?Math.max(1.1,tz-.45):1.6;
   /* 臨界阻尼彈簧＋速度上限：起步、停止都很緩和 */
-  const ease2=(o)=>{ const K=active?3.2:1.6, C=2*Math.sqrt(K), n=Math.ceil(dt/.016), h=dt/n;
+  const ease2=(o,fast)=>{ const K=active?(fast?16:3.2):1.6, C=2*Math.sqrt(K), n=Math.ceil(dt/.016), h=dt/n;
     for(let i=0;i<n;i++){ o.v.x+=((avT.x-o.p.x)*K-o.v.x*C)*h; o.v.y+=((avT.y-o.p.y)*K-o.v.y*C)*h; o.v.z+=((avT.z-o.p.z)*K-o.v.z*C)*h;
-      const sp=o.v.length(), mx=.55; if(sp>mx) o.v.multiplyScalar(mx/sp); o.p.addScaledVector(o.v,h); } };
+      const sp=o.v.length(), mx=fast?3.5:.55; if(sp>mx) o.v.multiplyScalar(mx/sp); o.p.addScaledVector(o.v,h); } };
   for(const b of books){
     if(b.away){ continue; }
     if(!active||b===T||b.hidden) avT.set(0,0,0); else avoidTarget(b.obj.position.clone().sub(b.avoid),.62,lim,avT);
@@ -476,11 +498,175 @@ function computeAvoid(dt){
   }
   for(const c of chars){
     if(c.bg||c.showcase) continue;
-    if(!active) avT.set(0,0,0); else { const p=c.root.position.clone(); p.y+=c.h*.5; avoidTarget(p,c.r,Math.max(lim,1.6),avT); }
-    c.avoidV=c.avoidV||new V3(); ease2({p:c.avoid,v:c.avoidV});
+    const base=c.root.position.clone().sub(c.avoidA);   /* 用還沒加避讓的位置來算（和書一樣），才會完整讓出，不會只讓一半 */
+    let hot=false;
+    if(!active) avT.set(0,0,0); else { const p=base.clone(); p.y+=c.h*.5; avoidTarget(p,c.r,Math.max(lim,1.6),avT);
+      if(avT.lengthSq()>1e-6&&p.sub(cam.position).dot(camF)<2.4) hot=true; }   /* 就在鏡頭眼前（例如拖曳畫面撞上）：快一點讓開 */
+    /* 對焦保護（保險）：還擋在對焦的書前面的角色，較快地往側邊讓開；讓開後一秒內也較快回位 */
+    if(active&&GUARD.Gc){ base.add(avT); if(charPush(GUARD.Gc,c,base,gPush)){ avT.add(gPush); hot=true; } }
+    if(hot) c.gCold=0; else { c.gCold=(c.gCold??9)+dt; if(c.gCold>1) c.gLock=null; }
+    c.avoidV=c.avoidV||new V3(); ease2({p:c.avoid,v:c.avoidV},c.gCold<1);
   }
 }
 function applyCharAvoid(){ for(const c of chars){ if(c.bg||c.showcase) continue; c.root.position.add(c.avoid); c.avoidA.copy(c.avoid); } }
+
+/* ================= 對焦保護：角色不擋住鏡頭正在對焦的書 =================
+   對焦的書＝viewTarget（起始畫面那本、選單帶到中間的、縮放鎖定的），要在畫面中間範圍內；
+   沒有的話，鏡頭停穩後取畫面中央、景深焦點附近的書。
+   1) 角色挑下一本書時：不挑這本；落點和跳躍路徑不穿過「鏡頭→這本書」之間，也不從鏡頭前方掠過（pickNext / routeScore）。
+   2) 對焦的書換了、或鏡頭移動後：擋在中間的角色提早跳走，空中的改道（scanEvict）。
+   3) 保險：仍然擋到的角色，較快地往側邊讓開（charPush，用在 computeAvoid）。
+   讀書（特寫）時仍用來規劃落點，但不趕角色。
+   GUARD.M：書本四周多留的邊（世界單位）；調大＝角色離對焦的書更遠。 */
+var GUARD={book:null,auto:null,still:0,chk:0,Gd:null,Gc:null,M:.2};
+const gA=new V3(), gB=new V3(), gC=new V3(), gPush=new V3(), gTmp=new V3(), gUp=new V3(), gF=new V3(), gR=new V3(), gU=new V3(), gQ=new THREE.Quaternion(), gDv=new V3(), gL=new V3(), gM=new THREE.Matrix4();
+const GX=new V3(1,0,0), GY=new V3(0,1,0), GZ=new V3(0,0,-1);
+function camAxes(){ gF.set(0,0,-1).applyQuaternion(cam.quaternion); gR.set(1,0,0).applyQuaternion(cam.quaternion); gU.set(0,1,0).applyQuaternion(cam.quaternion); }
+/* 「鏡頭→對焦的書」的視錐：P 鏡頭位置、F/R/U 鏡頭前/右/上；書本中心在深度 tz、橫向偏移 cx*tz、cy*tz；hw/hh 為書本半寬高加邊 */
+function mkCorr(P,F,R,U,b){
+  gTmp.subVectors(b.obj.position,P); const tz=gTmp.dot(F); if(tz<.4) return null;
+  return {P:P.clone(),F:F.clone(),R:R.clone(),U:U.clone(),tz,cx:gTmp.dot(R)/tz,cy:gTmp.dot(U)/tz,hw:.5+GUARD.M,hh:.6+GUARD.M};
+}
+/* 書是否在畫面中間範圍（k＝1 為畫面邊緣）；dest＝以鏡頭要去的位置判斷 */
+function inWin(b,k,dest){
+  if(!b||b.hidden||b.away) return false;
+  const th=Math.tan(THREE.MathUtils.degToRad(cam.fov/2)); let x,y,z;
+  if(dest){ x=b.base.x-view.tx; y=b.base.y-view.ty; z=view.tz-b.base.z; }   /* 用書的停放位置，晃動不會讓保護對象跳來跳去 */
+  else { camAxes(); gTmp.subVectors(b.obj.position,cam.position); z=gTmp.dot(gF); x=gTmp.dot(gR); y=gTmp.dot(gU); }
+  return z>1&&z<(view.maxD||4.4)*2.4&&Math.abs(x)<k*z*th*cam.aspect&&Math.abs(y)<k*z*th;
+}
+function setGuard(T){
+  GUARD.book=T||null;
+  if(!T){ GUARD.Gd=GUARD.Gc=null; return; }
+  GUARD.Gd=mkCorr(new V3(view.tx,view.ty,view.tz),GZ,GX,GY,T);                  /* 鏡頭要去的位置（鏡頭一律朝 -z）：規劃用 */
+  if(inWin(T,.95,false)){ camAxes(); GUARD.Gc=mkCorr(cam.position,gF,gR,gU,T); }  /* 目前的畫面：保險推開用 */
+  else GUARD.Gc=null;                                                            /* 這本還沒進畫面（鏡頭飛行中）：先不推角色 */
+}
+/* 角色身體以沿身體軸的三顆球近似（up：身體向上方向，sq：伸縮）；pad 只加在畫面平面上 */
+function bodyBall(c,pos,i,out,up,sq){ return out.copy(pos).addScaledVector(up,c.h*(i*2+1)/6*sq+c.body.position.y); }
+const ballR=c=>Math.max(c.rc*1.15,c.h/6*1.15);
+function inCorr(G,p,r,pad){
+  gTmp.subVectors(p,G.P); const z=gTmp.dot(G.F); if(z-r>G.tz-.12||z+r<0) return false;   /* 在書後面（被書擋住）或鏡頭後面：不算 */
+  const zz=clamp(z,0,G.tz), s=zz/G.tz;
+  return Math.abs(gTmp.dot(G.R)-G.cx*zz)<G.hw*s+r+pad && Math.abs(gTmp.dot(G.U)-G.cy*zz)<G.hh*s+r+pad;
+}
+/* 預測位置用：站在書上的角色跟著書的傾斜（up＝書的上方），空中的用世界上方並多留邊 */
+function charHit(G,c,pos,b){
+  if(!G) return false; const r=ballR(c), up=b?gUp.set(0,1,0).applyQuaternion(b.obj.quaternion):GY, pad=c.h*.12;
+  for(let i=0;i<3;i++) if(inCorr(G,bodyBall(c,pos,i,gC,up,1),r,pad)) return true; return false;
+}
+/* 保險：角色若擋到，算出往側邊讓開的最小位移（用實際的身體方向與伸縮；偏好左右；鎖定方向，避免左右來回晃） */
+const GOPT=[[0,1],[0,-1],[1,1],[1,-1]], gBall=[];
+function charPush(G,c,base,out){
+  const r=ballR(c), pad=c.h*.04, up=gUp.set(0,1,0).applyQuaternion(c.body.getWorldQuaternion(gQ)), sq=Math.max(1,c.sq); let any=false, n=0;
+  for(let i=0;i<3;i++){ bodyBall(c,base,i,gC,up,sq); gTmp.subVectors(gC,G.P); const z=gTmp.dot(G.F);
+    if(z-r>G.tz-.12||z+r<0) continue;
+    const zz=clamp(z,0,G.tz), s=zz/G.tz, oR=gTmp.dot(G.R)-G.cx*zz, oU=gTmp.dot(G.U)-G.cy*zz, eR=G.hw*s+r+pad, eU=G.hh*s+r+pad;
+    gBall[n++]=[oR,oU,eR,eU]; if(Math.abs(oR)<eR&&Math.abs(oU)<eU) any=true; }
+  if(!any) return false;
+  let bi=0, bc=1e9, bn=0;
+  for(let k=0;k<4;k++){ const ax=GOPT[k][0], sg=GOPT[k][1]; let need=0;
+    for(let j=0;j<n;j++){ const [oR,oU,eR,eU]=gBall[j], o=ax?oU:oR, e=ax?eU:eR, oo=ax?oR:oU, eo=ax?eR:eU;
+      if(Math.abs(oo)<eo) need=Math.max(need,e-sg*o); }
+    let cost=need*(ax?1:.85); if(c.gLock===k) cost*=.7;
+    if(need>0&&pushBlocked(c,base,ax?G.U:G.R,sg*Math.min(need,4),up,sq,r)) cost+=3;   /* 會穿過書：盡量走別的方向 */
+    if(cost<bc){ bc=cost; bi=k; bn=need; } }
+  c.gLock=bi; out.copy(GOPT[bi][0]?G.U:G.R).multiplyScalar(GOPT[bi][1]*Math.min(bn,4));
+  return true;
+}
+/* 往 dir 推 amt 時（看一半和全程），身體會不會穿過自己所在的書或旁邊的書 */
+function pushBlocked(c,base,dir,amt,up,sq,r){
+  const list=c.book?[c.book,...(c.book.near||[])]:[];
+  for(const b of list){ if(b.away||b.vis<.3) continue; gM.copy(b.obj.matrixWorld).invert();
+    for(const f of [.5,1]) for(let i=0;i<3;i++){ bodyBall(c,base,i,gC,up,sq).addScaledVector(dir,amt*f); gL.copy(gC).applyMatrix4(gM);
+      const dx=Math.max(Math.abs(gL.x)-BOXH.x,0), dy=Math.max(Math.abs(gL.y)-BOXH.y,0), dz=Math.max(Math.abs(gL.z)-BOXH.z,0);
+      if(dx*dx+dy*dy+dz*dz<(r*.6)**2) return true; } }
+  return false;
+}
+/* 鏡頭（要去的位置）前方的近景、畫面內：有對焦的書時，一直到書前面都算（最深到和 nearCam 一樣） */
+function nearZone(c,pos){
+  const G=GUARD.Gd, lim=G?Math.max(2.2,Math.min(G.tz-.3,Math.max(3.4,(view.maxD||4)-.3))):2.2, r=c.r;
+  const x=pos.x-view.tx, y=pos.y+c.h*.5-view.ty, z=view.tz-pos.z;
+  if(z+r<0||z-r>lim) return false;
+  const hh=Math.tan(THREE.MathUtils.degToRad(cam.fov/2))*Math.max(.05,z), hw=hh*cam.aspect;
+  return Math.abs(x)<hw+r&&Math.abs(y)<hh+r;
+}
+/* 跳躍弧線上的位置（與 updateChar 相同：水平近似等速、拋物線高度、空中改道的速度接續項） */
+function hopAt(from,to,H,dur,dv,k,out){ const kx=smooth(k)*.45+k*.55; out.lerpVectors(from,to,kx); out.y+=4*H*k*(1-k); if(dur) out.addScaledVector(dv,dur*k*(1-k)*(1-k)); return out; }
+/* 身體在「鏡頭→對焦的書」視錐裡有多深：數值越大越靠外，>=1 或 Infinity＝不在裡面 */
+function corrOut(G,c,pos){
+  if(!G) return Infinity; const r=ballR(c), pad=c.h*.12; let m=Infinity;
+  for(let i=0;i<3;i++){ bodyBall(c,pos,i,gC,GY,1); gTmp.subVectors(gC,G.P); const z=gTmp.dot(G.F); if(z-r>G.tz-.12||z+r<0) continue;
+    const zz=clamp(z,0,G.tz), s=zz/G.tz, q=Math.max(Math.abs(gTmp.dot(G.R)-G.cx*zz)/(G.hw*s+r+pad),Math.abs(gTmp.dot(G.U)-G.cy*zz)/(G.hh*s+r+pad));
+    if(q<1) m=Math.min(m,q); }
+  return m;
+}
+/* 去某本書的代價：0＝完全不擋。漂浮的角色檢查整圈繞行軌道；跳躍路徑用 hopAt（與實際飛行相同）。
+   讓開中的角色（escape）：起跳段只要是「只在近景範圍」或「在視錐裡但一路往外」都先不算；
+   一旦離開、或往視錐中央走，之後的都算（擋到對焦的書 +4、近景 +1）；始終沒離開就很差。 */
+function routeScore(c,b,st,first,escape){
+  const G=GUARD.Gd; let sc=b===GUARD.book?10:0;
+  const n=st==="float"?8:1, o0=c.orbit;
+  for(let i=0;i<n;i++){ if(n>1) c.orbit=o0+i/n*Math.PI*2; anchorPoint(c,b,gA,st); if(charHit(G,c,gA,b)||nearZone(c,gA)) sc+=3; }
+  c.orbit=o0; if(first) return sc;
+  anchorPoint(c,b,gA,st); const from=c.root.position, dist=from.distanceTo(gA), H=.7+dist*.18;
+  let dur=0; if(c.state==="hop"&&c.prev){ dur=(1.05+dist*.1)*Math.pow(c.size,.8); vA.subVectors(gA,from).multiplyScalar(.55/dur); vA.y+=4*H/dur; gDv.copy(c.vel).sub(vA); if(gDv.length()>6) gDv.setLength(6); }
+  let out=!escape, m0=escape?corrOut(G,c,from):Infinity;
+  for(let i=1;i<=10;i++){ hopAt(from,gA,H,dur,gDv,i/10,gB);
+    const inC=charHit(G,c,gB,null), inN=nearZone(c,gB);
+    if(!out){ if(!inC&&!inN){ out=true; continue; } if(!inC) continue;
+      const m=corrOut(G,c,gB); if(m>=m0-1e-3){ m0=m; continue; } out=true; }
+    if(inC) sc+=4; else if(inN) sc+=1; }
+  if(!out) sc+=10;
+  return sc;
+}
+function hopBad(c){   /* 空中的角色：剩下的路徑會不會擋到（讓開中的跳躍：同 routeScore 的規則） */
+  const h=c.hop, G=GUARD.Gd; anchorPoint(c,h.to,gA,h.st); const k0=clamp((h.t-h.anti)/h.dur,0,1);
+  if(h.dv) gDv.copy(h.dv); else gDv.set(0,0,0);
+  let out=!h.esc, m0=h.esc?corrOut(G,c,c.root.position):Infinity;
+  for(let i=1;i<=8;i++){ hopAt(h.from,gA,h.H,h.dv?h.dur:0,gDv,k0+(1-k0)*i/8,gB);
+    const inC=charHit(G,c,gB,null), inN=nearZone(c,gB);
+    if(!out){ if(!inC&&!inN){ out=true; continue; } if(!inC) continue;
+      const m=corrOut(G,c,gB); if(m>=m0-1e-3){ m0=m; continue; } out=true; }
+    if(inC||inN) return true; }
+  return false;
+}
+function restBad(c){   /* 停在書上的角色：所在位置（漂浮的看整圈）會不會擋到 */
+  if(!c.book) return false; if(c.book===GUARD.book) return true;
+  const n=c.state==="float"?6:1, o0=c.orbit; let bad=false;
+  for(let i=0;i<n&&!bad;i++){ if(n>1) c.orbit=o0+i/n*Math.PI*2; anchorPoint(c,c.book,gA); bad=charHit(GUARD.Gd,c,gA,c.book)||nearZone(c,gA); }
+  c.orbit=o0; return bad;
+}
+function scanEvict(){
+  for(const c of chars){ if(c.bg||c.showcase||c.evictCD>0) continue;
+    if(c.state==="hop"){ if(c.hop&&(c.hop.to===GUARD.book||hopBad(c))) c.evict=2; }
+    else if(restBad(c)) c.evict=1; }
+}
+function pickAuto(fd){   /* 畫面中央、深度接近景深焦點（fd）的書 */
+  const th=Math.tan(THREE.MathUtils.degToRad(cam.fov/2)); camAxes(); let best=null, bs=1e9;
+  for(const b of books){ if(b.hidden||b.away) continue; gTmp.subVectors(b.obj.position,cam.position); const z=gTmp.dot(gF);
+    if(z<1.2||z>(view.maxD||4.4)*2.2) continue;   /* 太遠的不挑；景深焦點附近的優先（下面的分數） */
+    const nx=gTmp.dot(gR)/(z*th*cam.aspect), ny=gTmp.dot(gU)/(z*th); if(Math.abs(nx)>.35||Math.abs(ny)>.35) continue;
+    const sc=nx*nx+ny*ny+.3*((z-fd)/fd)**2; if(sc<bs){ bs=sc; best=b; } }
+  return best;
+}
+function updateGuard(dt,VT){
+  const live=state==="field"||state==="splash";
+  if(!live&&focused&&GUARD.book===focused){ for(const c of chars) if(c.evictCD>0) c.evictCD-=dt; return; }   /* 正在讀對焦的這本：維持原本的保護 */
+  const moving=(drag&&drag.moved)||view.glide||Math.hypot(view.tx-view.x,view.ty-view.y)>.05||Math.abs(view.tz-view.z)>.08;
+  const was=GUARD.still; GUARD.still=moving?0:GUARD.still+dt;
+  if(live){
+    if(moving) GUARD.auto=null;
+    else if(GUARD.still>.35&&(was<=.35||!inWin(GUARD.auto,.75,false))) GUARD.auto=pickAuto(DOF.f);   /* 鏡頭停穩時，重新挑畫面中央那本 */
+  }
+  const kV=GUARD.book===VT?.9:.7, kA=GUARD.book===GUARD.auto?.75:.6;   /* 已經在保護的，範圍放寬一點，避免在邊界來回切換 */
+  const T=(VT&&inWin(VT,kV,true))?VT:(inWin(GUARD.auto,kA,false)?GUARD.auto:null);
+  const changed=T!==GUARD.book; setGuard(T);
+  for(const c of chars) if(c.evictCD>0) c.evictCD-=dt;
+  if(!live) return;   /* 讀書（特寫）時：只拿來規劃落點，不趕角色 */
+  GUARD.chk-=dt; if(changed) GUARD.chk=0;
+  if(GUARD.chk<=0){ GUARD.chk=.25; scanEvict(); }
+}
 
 /* 動畫 12 法則：預備動作、擠壓伸展、弧線、緩入緩出、跟隨與重疊、次要動作、時間（尺寸越大越慢） */
 const smooth=k=>k*k*(3-2*k);
@@ -489,6 +675,9 @@ function updateChar(c,dt,t){
   c.root.position.sub(c.avoidA); c.avoidA.set(0,0,0);
   spinStep(c,dt);
   if(c.bg){ driftChar(c,dt); return; }
+  if(c.evict){ const ev=c.evict; c.evict=0;   /* 對焦保護：擋到對焦的書 → 空中的改道、停著的提早跳走 */
+    if(ev===2&&c.state==="hop"){ pickNext(c,false,true); c.evictCD=c.hop?Math.max(1.2,c.hop.anti+.4*c.hop.dur):1.2; }
+    else if(ev===1&&c.state!=="hop"){ c.timer=Math.min(c.timer,rand(.05,.9)); c.escape=true; } }
   c.sep.multiplyScalar(Math.exp(-dt*.25)); if(c.sep.length()>3) c.sep.setLength(3);
   const sp=c.sp;
   c.ph+=dt*sp*(c.state==="push"?5:c.state==="hop"?6:2.2);
@@ -508,6 +697,7 @@ function updateChar(c,dt,t){
       /* 空中：拋物線弧線，水平近似等速、垂直自然緩入緩出 */
       const k=Math.min(1,(h.t-h.anti)/h.dur), kx=smooth(k)*.45+k*.55;
       c.root.position.lerpVectors(h.from,vB,kx); c.root.position.y+=4*h.H*k*(1-k);
+      if(h.dv) c.root.position.addScaledVector(h.dv,h.dur*k*(1-k)*(1-k));
       qA.copy(h.fromQ).slerp(h.to.obj.quaternion,smooth(k)); c.root.quaternion.copy(qA);
       const vy=1-2*k;                                  /* 上升為正、下降為負 */
       sqT=1+.2*Math.abs(vy)*(k<.12?k/.12:1);           /* 起跳、落下時拉長，最高點恢復 */
@@ -542,7 +732,7 @@ function updateChar(c,dt,t){
     if(c.state==="perch"){ sqT=1+Math.sin(c.ph*1.2)*.03; leanT=Math.sin(c.ph*.7)*.07; c.flip=Math.sin(c.ph*.13)>0?1:-1; }
     if(c.state==="cling"){ leanT=Math.sin(c.ph*.9)*.16; }
     if(c.state==="float"){ leanT=Math.sin(c.ph*.6)*.16; sqT=1+Math.sin(c.ph*.9)*.025; c.flip=-Math.sin(c.orbit)>0?1:-1; }
-    c.timer-=dt; if(c.timer<=0) pickNext(c);
+    c.timer-=dt; if(c.timer<=0){ const es=c.escape; c.escape=false; pickNext(c,false,es); if(es) c.evictCD=c.hop?Math.max(1.5,c.hop.anti+.4*c.hop.dur):1.5; }
   }
   /* 跟隨動作：依移動加速度讓身體慢半拍地傾斜、伸縮 */
   if(c.prev&&dt>0){ vC.subVectors(c.root.position,c.prev).divideScalar(dt); c.accS.lerp(vC.clone().sub(c.vel).divideScalar(dt),1-Math.exp(-dt*6)); c.vel.copy(vC); }
@@ -899,7 +1089,9 @@ function startView(smooth){
 startView(false);
 /* 一開始：先把鏡頭放到起始位置，再把角色放到不在近景的書上，避讓量直接到位（不從畫面前方滑過） */
 cam.position.set(view.x,view.y,view.z); cam.lookAt(view.x,view.y,view.z-10); cam.updateMatrixWorld(); CAM_READY=true;
-for(const c of chars){ if(c.bg) continue; if(!c.book||nearCam(c.book)||c.book===viewTarget){ c.book=null; pickNext(c,true); } }
+{ const T0=(viewTarget&&inWin(viewTarget,.7,true))?viewTarget:pickAuto(view.maxD||4.4);   /* 起始畫面要保護的書 */
+  GUARD.auto=T0===viewTarget?null:T0; setGuard(T0); }
+for(const c of chars){ if(c.bg) continue; if(!c.book||nearCam(c.book)||c.book===viewTarget||c.book===GUARD.book||routeScore(c,c.book,c.state,true)>0){ c.book=null; pickNext(c,true); } }
 { camF.set(0,0,-1).applyQuaternion(cam.quaternion); camR.set(1,0,0).applyQuaternion(cam.quaternion); camU.set(0,1,0).applyQuaternion(cam.quaternion);
   const tz=viewTarget?viewTarget.base.clone().sub(cam.position).dot(camF):4, lim=Math.max(1.1,tz-.45);
   for(const b of books){ if(b===viewTarget) continue; b.avoid=b.avoid||new V3(); avoidTarget(b.base,.62,lim,b.avoid); }
