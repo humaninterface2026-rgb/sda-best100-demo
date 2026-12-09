@@ -1401,11 +1401,15 @@ Promise.all([...document.querySelectorAll("#splash img")].map(im=>im.complete?0:
 /* ================= 景深：以起始畫面書本的距離為焦點，輕微模糊前後景 ================= */
 const DOF={ok:R1.capabilities.isWebGL2&&!location.search.includes("nodof"), f:4.4};
 window.__DOF=DOF; let dofRT=null, dofQ=null, dofScene=null, dofCam=null;
+function dofTarget(samples){   /* 景深用的畫面（samples＝反鋸齒倍數） */
+  const rt=new THREE.WebGLRenderTarget(2,2,{samples,type:THREE.HalfFloatType});
+  rt.depthTexture=new THREE.DepthTexture(2,2); rt.depthTexture.type=THREE.UnsignedIntType;
+  rt.isXRRenderTarget=true; rt.texture.colorSpace=THREE.LinearSRGBColorSpace;   /* 讓材質照常套用色調映射（與直接輸出到畫面一致） */
+  return rt;
+}
 if(DOF.ok){
-  dofRT=new THREE.WebGLRenderTarget(2,2,{samples:4,type:THREE.HalfFloatType});
-  dofRT.depthTexture=new THREE.DepthTexture(2,2); dofRT.depthTexture.type=THREE.UnsignedIntType;
-  dofRT.isXRRenderTarget=true; dofRT.texture.colorSpace=THREE.LinearSRGBColorSpace;   /* 讓材質照常套用色調映射（與直接輸出到畫面一致） */
-  dofQ=new THREE.ShaderMaterial({defines:location.search.includes("dofdbg")?{DBG:1}:{},depthTest:false,depthWrite:false,blending:THREE.NoBlending,toneMapped:false,
+  dofRT=dofTarget(4);
+  dofQ=new THREE.ShaderMaterial({defines:Object.assign({TAPS:22},location.search.includes("dofdbg")?{DBG:1}:{}),depthTest:false,depthWrite:false,blending:THREE.NoBlending,toneMapped:false,
     uniforms:{tC:{value:dofRT.texture},tD:{value:dofRT.depthTexture},res:{value:new THREE.Vector2(2,2)},near:{value:cam.near},far:{value:cam.far},focus:{value:4.4},k:{value:5},maxR:{value:4.5}},
     vertexShader:"varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }",
     fragmentShader:`#include <packing>
@@ -1416,8 +1420,8 @@ if(DOF.ok){
         float z0=vz(vUv), c0=coc(z0);
         vec4 acc=texture2D(tC,vUv); float ws=1.0;
         {
-          for(int i=0;i<22;i++){
-            float fi=float(i)+.5, r=sqrt(fi/22.0)*maxR, th=fi*2.39996323;
+          for(int i=0;i<TAPS;i++){
+            float fi=float(i)+.5, r=sqrt(fi/float(TAPS))*maxR, th=fi*2.39996323;
             vec2 uv=vUv+vec2(cos(th),sin(th))*r/res;
             float zs=vz(uv), cs=coc(zs);
             float cm= zs<z0-0.02 ? cs : min(cs,c0);       /* 前景可以暈到後方，後景不會蓋到清晰的前景 */
@@ -1437,40 +1441,78 @@ if(DOF.ok){
 }
 function dofSize(){ if(!DOF.ok) return; const v=R1.getDrawingBufferSize(new THREE.Vector2()), pr=R1.getPixelRatio();
   dofRT.setSize(v.x,v.y); dofQ.uniforms.res.value.copy(v); dofQ.uniforms.k.value=4.2*pr; dofQ.uniforms.maxR.value=3.6*pr; }
-/* ================= 流暢度：依裝置自動調整（2026-12-10 加） =================
-   1) 自動解析度：看每 1.5 秒的平均幀間隔（去掉最慢的 10%，偶發的一格卡頓不算）。連續兩段都低於約 48fps，主畫面解析度就降一級（每級 0.25 倍；最低 1 倍，本來就是 1 倍的螢幕最低 0.75 倍），
-      接著量 0.75 秒：沒有變順（例如手機省電模式本來就鎖 30fps）就恢復原狀、不再往下降。一直很順（約 20 秒）會試著調回一級，同一級失敗兩次就不再試。
-      剛載入、剛關掉書或選單、剛切回分頁、剛調整視窗大小的那一段不列入（轉場本來就比較重）。
-   2) 主畫面被模糊蓋住時（點開書閱讀、手機打開獎項選單）：0.5 秒後改用一半解析度、每兩格畫一次（景深照做；看不出差別）。
-   特寫的書（R2）不受影響，維持原本解析度，文字不會變糊。 */
-const QUAL={max:R1.getPixelRatio(), pr:R1.getPixelRatio(), applied:R1.getPixelRatio(), win:[], t:0, bad:0, good:0, trigger:1e9, lock:false, trial:null, fail:{}, grace:2, back:0, skip:0, dirty:false};
+/* ================= 流暢度：依裝置自動調整（2026-12-10 加，12-11 加手機設定） =================
+   畫質分成好幾級：先依序降低主畫面解析度（每級 0.25 倍；最低 1 倍，本來就是 1 倍的螢幕最低 0.75 倍），
+   再不夠就改用「輕量景深」（景深畫面不做 4 倍反鋸齒、取樣從 22 次減為 12 次）。
+   1) 每 1.5 秒看一次平均幀間隔（去掉最慢的 10%）。連續兩段低於約 48fps 就降一級；接著量 0.75 秒，沒有變順（例如省電模式鎖 30fps）就恢復並不再往下降。
+      一直很順（約 20 秒）會試著升回一級，升上去後不夠順就退回（同一級失敗兩次就不再試）。剛載入、關書／選單、切回分頁、調整視窗後的轉場不列入。
+   2) 手機一開始就從 1.5 倍解析度起跳（手機螢幕密度高、又有景深，看不出差別），之後只會往下調、不會調回 1.5 倍以上（也比較省電）。
+   3) 主畫面被模糊蓋住時（點開書閱讀、打開獎項選單）：0.5 秒後改用一半解析度、每兩格畫一次（景深照做）。
+   特寫的書（R2）不受影響。網址加 ?perf 會在左上角顯示 fps 與目前畫質；加 ?bench 會自動輪流測試各種畫質並列出結果。 */
+const QUAL={max:R1.getPixelRatio(), applied:R1.getPixelRatio(), win:[], t:0, bad:0, good:0, trigger:1e9, floor:1e9, trial:null, probe:null, fail:{}, grace:2, back:0, skip:0, dirty:false, hold:false, log:[], t0:performance.now()};
 QUAL.min=QUAL.max>1?1:Math.min(QUAL.max,.75);
+QUAL.ladder=[]; for(let p=QUAL.max;p>QUAL.min+1e-3;p=Math.max(QUAL.min,p-.25)) QUAL.ladder.push({pr:+p.toFixed(3),msaa:4,taps:22});
+QUAL.ladder.push({pr:QUAL.min,msaa:4,taps:22});
+if(DOF.ok) QUAL.ladder.push({pr:QUAL.min,msaa:0,taps:12});   /* 最後一級：輕量景深 */
+QUAL.lvl=MOBILE?Math.max(0,QUAL.ladder.findIndex(q=>q.pr<=1.5+1e-3)):0;   /* 手機從 1.5 倍起跳 */
+QUAL.top=QUAL.lvl;   /* 往上調最多到起跳的那一級 */
+function qualLog(m){ QUAL.log.push(`${((performance.now()-QUAL.t0)/1000).toFixed(0)}s ${m}`); if(QUAL.log.length>6) QUAL.log.shift(); }
 function qualApply(){
-  const pr=QUAL.back>.5?Math.max(.5,QUAL.pr*.5):QUAL.pr;
+  const L=QUAL.ladder[QUAL.lvl], pr=QUAL.back>.5?Math.max(.5,L.pr*.5):L.pr;
+  if(DOF.ok){
+    if(dofRT.samples!==L.msaa){ const old=dofRT; dofRT=dofTarget(L.msaa); dofQ.uniforms.tC.value=dofRT.texture; dofQ.uniforms.tD.value=dofRT.depthTexture; old.dispose(); old.depthTexture.dispose(); dofSize(); QUAL.dirty=true; }
+    if(dofQ.defines.TAPS!==L.taps){ dofQ.defines.TAPS=L.taps; dofQ.needsUpdate=true; QUAL.dirty=true; } }
   if(Math.abs(pr-QUAL.applied)<1e-3) return;
   QUAL.applied=pr; R1.setPixelRatio(pr); R1.setSize(innerWidth,innerHeight,false); dofSize(); QUAL.dirty=true;
 }
+const qualName=L=>`${L.pr}倍${L.nodof?"、無景深":L.msaa?"":"、輕量景深"}`;
 function adaptQuality(raw,dt){
+  if(PERF) perfTick(raw);
   const bc=document.body.classList, behind=bc.contains("focus")||(bc.contains("mob")&&bc.contains("menu"));
   if(QUAL.back>0&&!behind) QUAL.grace=Math.max(QUAL.grace,1.6);   /* 剛關掉書／選單：模糊漸退、書飛回去的那段不列入 */
   QUAL.back=behind?QUAL.back+dt:0; qualApply();
+  if(QUAL.hold) return;   /* ?bench 測試中：不自動調整 */
   if(behind||document.hidden||!(raw>0)||raw>.25){   /* 閱讀中、分頁在背景、切回來的那一格：這段作廢 */
     QUAL.win.length=0; QUAL.t=0; QUAL.bad=0; QUAL.trigger=1e9; if(!behind) QUAL.grace=Math.max(QUAL.grace,1); return; }
   if(QUAL.grace>0){ QUAL.grace-=raw; QUAL.win.length=0; QUAL.t=0; return; }
-  QUAL.win.push(raw); QUAL.t+=raw; if(QUAL.t<(QUAL.trial?.75:1.5)) return;
+  QUAL.win.push(raw); QUAL.t+=raw; if(QUAL.t<(QUAL.trial||QUAL.probe!==null?.75:1.5)) return;
   const w=QUAL.win.sort((a,b)=>a-b), k=Math.max(1,Math.floor(w.length*.9)); let med=0; for(let i=0;i<k;i++) med+=w[i]; med/=k; QUAL.win.length=0; QUAL.t=0;
+  if(QUAL.probe!==null){ const back=QUAL.probe; QUAL.probe=null;   /* 剛升一級：不夠順就退回 */
+    if(med>1/55){ QUAL.fail[QUAL.lvl]=(QUAL.fail[QUAL.lvl]||0)+1; QUAL.lvl=back; qualApply(); qualLog(`升上去不夠順，退回 ${qualName(QUAL.ladder[QUAL.lvl])}`); return; } }
   if(QUAL.trial){ const tr=QUAL.trial; QUAL.trial=null;
-    if(med>tr.base*.9){ QUAL.pr=tr.pr; QUAL.lock=true; qualApply(); return; }   /* 降了沒有變順：恢復原狀，之後不再往下降 */
-    QUAL.fail[tr.pr]=(QUAL.fail[tr.pr]||0)+1; }
+    if(med>tr.base*.9){ QUAL.lvl=tr.lvl; QUAL.floor=Math.min(QUAL.floor,tr.lvl); qualApply(); qualLog(`降了沒變順，恢復 ${qualName(QUAL.ladder[QUAL.lvl])}`); return; }   /* 恢復原狀，之後不再降到這一級以下 */
+    QUAL.fail[tr.lvl]=(QUAL.fail[tr.lvl]||0)+1; }
   if(med>1/48){ QUAL.good=0; QUAL.trigger=Math.min(QUAL.trigger,med);
-    if(!QUAL.lock&&QUAL.pr>QUAL.min&&++QUAL.bad>=2){ QUAL.bad=0; QUAL.trial={pr:QUAL.pr,base:QUAL.trigger}; QUAL.trigger=1e9; QUAL.pr=Math.max(QUAL.min,QUAL.pr-.25); qualApply(); } }
+    if(QUAL.lvl<Math.min(QUAL.floor,QUAL.ladder.length-1)&&++QUAL.bad>=2){ QUAL.bad=0; QUAL.trial={lvl:QUAL.lvl,base:QUAL.trigger}; QUAL.trigger=1e9; QUAL.lvl++; qualApply(); qualLog(`太慢 ${(1/med).toFixed(0)}fps → ${qualName(QUAL.ladder[QUAL.lvl])}`); } }
   else { QUAL.bad=0; QUAL.trigger=1e9;
-    if(med<1/55&&QUAL.pr<QUAL.max&&++QUAL.good>=13){ QUAL.good=0; const up=Math.min(QUAL.max,QUAL.pr+.25); if((QUAL.fail[up]||0)<2){ QUAL.pr=up; qualApply(); } } }   /* 一直很順：試著調回一級 */
+    if(med<1/55&&QUAL.lvl>QUAL.top&&++QUAL.good>=13){ QUAL.good=0; if((QUAL.fail[QUAL.lvl-1]||0)<2){ QUAL.probe=QUAL.lvl; QUAL.lvl--; qualApply(); qualLog(`很順 → 試 ${qualName(QUAL.ladder[QUAL.lvl])}`); } } }   /* 一直很順：試著升回一級（接著驗證） */
 }
+/* ?perf／?bench：左上角顯示 fps 與目前畫質（一般瀏覽不會出現） */
+const PERF=/[?&](perf|bench)\b/.test(location.search)?(()=>{ const d=document.createElement("div");
+  d.style.cssText="position:fixed;left:8px;top:8px;z-index:99;max-width:calc(100vw - 16px);font:12px/1.5 ui-monospace,monospace;color:#fff;background:rgba(0,0,0,.62);padding:7px 9px;border-radius:6px;pointer-events:none;white-space:pre-wrap";
+  document.body.appendChild(d); return {d,n:0,t:0,bench:null}; })():null;
+function perfTick(raw){
+  if(!(raw>0)||raw>.25) return; PERF.n++; PERF.t+=raw; if(PERF.t<.5) return;
+  const L=QUAL.ladder[QUAL.lvl];
+  PERF.d.textContent=(PERF.bench?PERF.bench+"\n\n":"")+`${(PERF.n/PERF.t).toFixed(0)} fps｜${qualName(L)}（實際 ${QUAL.applied} 倍）${QUAL.floor<1e9?"｜不再往下調":""}`+(QUAL.log.length?"\n"+QUAL.log.join("\n"):"");
+  PERF.n=0; PERF.t=0;
+}
+if(PERF&&/[?&]bench\b/.test(location.search)) (async()=>{   /* 自動測試：在同一個畫面輪流換畫質，每種量 3 秒 */
+  QUAL.hold=true; QUAL.top=0; const wait=ms=>new Promise(r=>setTimeout(r,ms));
+  const meas=ms=>new Promise(res=>{ const d=[]; let last=performance.now(), t0=last; function f(now){ d.push(now-last); last=now; if(now-t0<ms) requestAnimationFrame(f); else { d.sort((a,b)=>a-b); const k=Math.max(1,Math.floor(d.length*.9)); let s=0; for(let i=0;i<k;i++) s+=d[i]; res(1000/(s/k)); } } requestAnimationFrame(f); });
+  const M=QUAL.max, cfg=[{pr:M,msaa:4,taps:22,name:`原本（${M} 倍）`},{pr:Math.min(M,1.5),msaa:4,taps:22},{pr:Math.min(M,1.25),msaa:4,taps:22},{pr:Math.min(M,1),msaa:4,taps:22},
+    {pr:Math.min(M,1.5),msaa:0,taps:12},{pr:Math.min(M,1),msaa:0,taps:12},{pr:Math.min(M,1.5),msaa:0,taps:22,nodof:true},{pr:Math.min(M,1),msaa:0,taps:22,nodof:true}].filter(c=>DOF.ok||!c.nodof).filter((c,i,a)=>a.findIndex(o=>o.pr===c.pr&&o.msaa===c.msaa&&o.taps===c.taps&&!!o.nodof===!!c.nodof)===i);
+  let gpu=""; try{ const g=R1.getContext(), e=g.getExtension("WEBGL_debug_renderer_info"); gpu=e?g.getParameter(e.UNMASKED_RENDERER_WEBGL):""; }catch(e){}
+  const head=`自動測試（請不要觸碰畫面，約 ${Math.round(cfg.length*3.8+4)} 秒）\n螢幕 ${screen.width}×${screen.height}、密度 ${devicePixelRatio}${gpu?"\n"+gpu:""}`;
+  const rows=[]; PERF.bench=head+"\n準備中…"; await wait(4000);
+  for(const c of cfg){ QUAL.ladder=[c]; QUAL.lvl=0; qualApply(); PERF.bench=head+"\n"+rows.join("\n")+`\n測試中：${c.name||qualName(c)}…`; await wait(800); const fps=await meas(3000); rows.push(`${(c.name||qualName(c)).padEnd(10,"　")} ${fps.toFixed(0)} fps`); }
+  PERF.bench=head.replace(/（請不要.*?）/,"")+"\n"+rows.join("\n")+"\n\n測完了，請把這個畫面截圖傳回來";
+  QUAL.ladder=[cfg[0]]; QUAL.lvl=0; qualApply();
+})();
 function renderMain(dt){
   if(QUAL.back>.5&&!QUAL.dirty&&(QUAL.skip^=1)) return;   /* 被模糊蓋住時：一半解析度、每兩格畫一次 */
   QUAL.dirty=false;
-  if(!DOF.ok){ R1.render(scene,cam); return; }
+  if(!DOF.ok||QUAL.ladder[QUAL.lvl].nodof){ R1.render(scene,cam); return; }
   const tgt=clamp(view.ref||view.maxD||4.4,1.2,(view.maxD||4.4)*1.4);
   DOF.f+=(tgt-DOF.f)*(1-Math.exp(-dt*3)); dofQ.uniforms.focus.value=DOF.f;
   R1.setRenderTarget(dofRT); R1.render(scene,cam); R1.setRenderTarget(null); R1.render(dofScene,dofCam);
