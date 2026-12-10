@@ -391,9 +391,9 @@ function charGeos(type){
   return charGeoCache[type]={body,spotGeo,depth:zf};
 }
 const CHAR_DEF={ c007:{h:1.3,face:0}, c018:{h:1.3,face:-1}, c020:{h:1.2,face:0}, c024:{h:1.3,face:0}, c039:{h:1.3,face:-1}, c072:{h:1.3,face:1}, c073:{h:1.3,face:1} };
-const ROSTER=["c018","c024","c039","c007","c073","c020","c072","c018","c024","c039","c073","c072"];
+const ROSTER=["c020","c024","c039","c007","c024","c020","c007","c020","c024","c039","c007","c039"];   /* 只留四種較輕的角色（c073、c018、c072 移除，見 README「角色模型」） */
 /* 背景漂浮（不與書互動，在書群後方緩慢翻轉） */
-const BG_ROSTER=["c020","c073","c007","c039","c024","c072","c018","c020"];
+const BG_ROSTER=["c020","c024","c007","c039","c024","c039","c007","c020"];
 const chars=[];
 /* 圓潤充氣造型的 3D 角色（由獎盃剪影膨脹建模），綠點內嵌發光 */
 
@@ -1867,7 +1867,7 @@ function frame(){
   for(let k=0;k<6;k++) next(); }
 requestAnimationFrame(()=>setTimeout(()=>CHAR_IMG.forEach((im,i)=>{ im.src=`assets/char${i+1}.png`; }),0));
 hintT=-2; document.getElementById("loading").style.opacity=0; setTimeout(()=>document.getElementById("loading").remove(),900);
-if(DTMAX>.1){ window.__cc=()=>{ let m=1e9; const S=chars.map(c=>{const p=[];const rc=bodySpheres(c,p);return {p,rc};}); for(let i=0;i<chars.length;i++)for(let j=i+1;j<chars.length;j++)for(const a of S[i].p)for(const b of S[j].p) m=Math.min(m,a.distanceTo(b)-S[i].rc-S[j].rc); return m; }; window.__coll=()=>{ collideBooks.max=0; collideBooks(); const a=collideBooks.max; collideBooks.max=0; collideBooks(); return [a,collideBooks.max]; }; window.__showcase=()=>{ books.forEach(b=>b.hidden=true); const types=["c007","c018","c020","c024","c039","c072","c073"]; types.forEach((t,i)=>{ const c=chars.find(x=>x.type===t&&!x.bg&&!x.showcase); c.showcase=true; c.root.quaternion.identity(); c.inner.rotation.set(0,0,0); c.inner.scale.set(1,1,1); c.body.rotation.set(0,0,0); c.body.position.set(0,0,0); c.root.scale.setScalar(1.3/char3d(t).h); c.root.position.set(-5.4+i*1.8,-1,-2); }); chars.filter(c=>!c.showcase).forEach(c=>{ c.root.visible=false; c.showcase=true; }); view.x=view.tx=0; view.y=view.ty=0; view.z=view.tz=4; }; window.__dbg={pick:pickChar,chars,view,books,get state(){return state;},get focused(){return focused;},get lastTap(){return lastTap;},touches}; window.__cam=cam; window.__pg={drawLeft,drawRight,DATA,loadPhotos,fontsFor,loadImg}; }
+if(DTMAX>.1){ window.__cc=()=>{ let m=1e9; const S=chars.map(c=>{const p=[];const rc=bodySpheres(c,p);return {p,rc};}); for(let i=0;i<chars.length;i++)for(let j=i+1;j<chars.length;j++)for(const a of S[i].p)for(const b of S[j].p) m=Math.min(m,a.distanceTo(b)-S[i].rc-S[j].rc); return m; }; window.__coll=()=>{ collideBooks.max=0; collideBooks(); const a=collideBooks.max; collideBooks.max=0; collideBooks(); return [a,collideBooks.max]; }; window.__showcase=()=>{ books.forEach(b=>b.hidden=true); const types=["c007","c020","c024","c039"]; types.forEach((t,i)=>{ const c=chars.find(x=>x.type===t&&!x.bg&&!x.showcase); c.showcase=true; c.root.quaternion.identity(); c.inner.rotation.set(0,0,0); c.inner.scale.set(1,1,1); c.body.rotation.set(0,0,0); c.body.position.set(0,0,0); c.root.scale.setScalar(1.3/char3d(t).h); c.root.position.set(-5.4+i*1.8,-1,-2); }); chars.filter(c=>!c.showcase).forEach(c=>{ c.root.visible=false; c.showcase=true; }); view.x=view.tx=0; view.y=view.ty=0; view.z=view.tz=4; }; window.__dbg={pick:pickChar,chars,view,books,get state(){return state;},get focused(){return focused;},get lastTap(){return lastTap;},touches}; window.__cam=cam; window.__pg={drawLeft,drawRight,DATA,loadPhotos,fontsFor,loadImg}; }
 requestAnimationFrame(frame);
 </script>
 </body>
