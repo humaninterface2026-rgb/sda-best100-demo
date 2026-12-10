@@ -1,0 +1,223 @@
+diff --git a/index.html b/index.html
+index 7ea5167..825c1e4 100644
+--- a/index.html
++++ b/index.html
+@@ -1018,9 +1018,11 @@ function pageRight(e){ return canvasTex(1320,1900,(g,W,H)=>drawRight(g,W,H,e,nul
+ /* 內頁用到的字先載好（Google 字型依字元分包載入，canvas 不會自動觸發） */
+ function fontsFor(e){ const txt=[e.catLabel,e.name,e.title,e.reason,"案例介紹文字整理｜圖片提供攝影",e.writer,e.credit,e.photoBy].join("");
+   return Promise.all(["300","400","600","700"].map(w=>document.fonts.load(`${w} 30px "Noto Sans TC"`,txt)).concat([document.fonts.load('200 30px "Mulish"',(e.catEn||[]).join(" ")+"Shopping Design Award Taiwan BEST100")])).catch(()=>{}); }
+-function fillPhotos(b){ Promise.all([loadPhotos(b.e),fontsFor(b.e),b.e.coverChar?loadImg(b.e.coverChar).then(im=>{ if(im) b.e._charImg=im; }):0]).then(([imgs])=>{
+-  [[b.pageL,drawLeft],[b.pageR,drawRight]].forEach(([m,fn])=>{ if(!m) return; const t=m.material.map||m.material.emissiveMap; if(!t||!t.image) return;
+-    const c=t.image; fn(c.getContext("2d"),c.width,c.height,b.e,imgs); [m.material.map,m.material.emissiveMap].forEach(x=>{ if(x) x.needsUpdate=true; }); }); }); }
++function fillPhotos(b){ const gen=b.pageGen; Promise.all([loadPhotos(b.e),fontsFor(b.e),b.e.coverChar?loadImg(b.e.coverChar).then(im=>{ if(im) b.e._charImg=im; }):0]).then(([imgs])=>{
++  if(b.pageGen!==gen) return;   /* 這本書已經離開特寫或換過內頁：不必再畫 */
++  [[b.pageL,drawLeft],[b.pageR,drawRight]].forEach(([m,fn])=>{ if(!m||m.userData.bare===false) return; const t=m.material.map||m.material.emissiveMap; if(!t||!t.image) return;
++    const c=t.userData.cv||t.image; fn(c.getContext("2d"),c.width,c.height,b.e,imgs); if(t.userData.cv) t.image=c.getContext("2d").getImageData(0,0,c.width,c.height);
++    m.userData.bare=false; [m.material.map,m.material.emissiveMap].forEach(x=>{ if(x) x.needsUpdate=true; }); }); }); }
+ 
+ /* ================= 獎項選單：點獎項展開得獎者，點得獎者鏡頭飛到該書 ================= */
+ const catsEl=document.getElementById("cats");
+@@ -1255,11 +1257,48 @@ function prepFocus(b){
+   scene.remove(b.obj); scene2.add(b.obj);
+   /* 專屬材質（可單獨淡出） */
+   b.acr.material=makeAcrylic(); b.acrR.material=makeAcrylic(); b.print.material=b.print.material.clone(); b.spine.material=spineMat.clone();
+-  b.pageL=new THREE.Mesh(coverGeo,faithful(pageLeft(b.e),{emissiveIntensity:.86,color:0x505050}));
+-  b.pageL.rotation.y=Math.PI; b.pageL.position.set(.338,0,-.0008); b.pivot.add(b.pageL);
+-  b.pageR=new THREE.Mesh(new THREE.PlaneGeometry(.66,.948),faithful(pageRight(b.e),{emissiveIntensity:.86,color:0x505050}));
+-  b.pageR.position.z=.0852; b.book.add(b.pageR);
+-  fillPhotos(b);
++  b.pageGen=(b.pageGen||0)+1; b.pageL=b.pageR=null; b.pagesP=null; b.pageBare=false;   /* 內頁延後產生（見 schedulePages） */
++  pageAssets(b);   /* 照片、字型先開始載 */
++}
++/* 內頁：原本點開書的當下就排版兩頁、把兩張 1320×1900 的大圖從 2D 畫布複製進 3D 畫面（2D 畫布預設在顯示卡上，複製時要先讀回來，這一步最慢），照片到了又整個重畫重傳一次，
++   全部擠在書飛過來的動畫裡，手機上會卡。改成書停穩後才做，而且拆成小步：照片先在背景解碼；每頁「排版 → 讀出像素 → 上傳」各占一格，
++   都排在那一格畫完之後的空檔；改用 CPU 畫布（排版、字型、照片都一樣，只有反鋸齒邊緣有肉眼看不出的細微差異）。
++   要翻開時還沒好就立刻先畫，照片到了再補（同原本）。 */
++const PAGE_T={};   /* ?bench 用：各步驟最慢的毫秒數 */
++const PAGE_R_GEO=new THREE.PlaneGeometry(.66,.948);   /* 右頁共用一個形狀（原本每次點開都新建、用完沒釋放） */
++function pageT(k,t){ const d=performance.now()-t; if(!(PAGE_T[k]>=d)) PAGE_T[k]=d; }
++function pageAssets(b){ return Promise.all([loadPhotos(b.e).then(imgs=>Promise.all(imgs.map(im=>im&&im.decode?im.decode().catch(()=>0):0)).then(()=>imgs)),
++  fontsFor(b.e),b.e.coverChar?loadImg(b.e.coverChar).then(im=>{ if(im) b.e._charImg=im; }):0]).then(([imgs])=>b.pageImgs=imgs); }
++const afterFrame=()=>new Promise(r=>{ let done=false; const f=()=>{ if(!done){ done=true; r(); } }; requestAnimationFrame(()=>setTimeout(f,0)); setTimeout(f,100); });
++function pageCanvas(b,left,imgs){ const t=performance.now(), c=document.createElement("canvas"); c.width=1320; c.height=1900;
++  (left?drawLeft:drawRight)(c.getContext("2d",{willReadFrequently:true}),1320,1900,b.e,imgs); pageT("draw",t); return c; }   /* CPU 畫布：從顯示卡讀回像素一次要 30ms 以上，CPU 畫布只要幾 ms */
++function pageTex(c){
++  if(!R2.capabilities.isWebGL2){ const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=8; return t; }   /* 只支援舊版 WebGL1 的裝置：three.js 無法上傳這種格式，維持原本做法 */
++  const t0=performance.now(), t=new THREE.Texture(c.getContext("2d").getImageData(0,0,c.width,c.height)); pageT("read",t0);
++  t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=8; t.userData.cv=c; t.needsUpdate=true; return t; }
++function attachPage(b,left,t,bare){
++  const m=new THREE.Mesh(left?coverGeo:PAGE_R_GEO,faithful(t,{emissiveIntensity:.86,color:0x505050}));
++  if(left){ m.rotation.y=Math.PI; m.position.set(.338,0,-.0008); b.pivot.add(m); b.pageL=m; } else { m.position.z=.0852; b.book.add(m); b.pageR=m; }
++  m.userData.bare=!!bare; if(bare) b.pageBare=true;   /* 還沒有照片的頁，照片到了再補（只補這些頁） */
++}
++function schedulePages(b){
++  if(b.pagesP) return b.pagesP;
++  const gen=b.pageGen, live=()=>b.away&&gen===b.pageGen;
++  return b.pagesP=Promise.race([pageAssets(b),new Promise(r=>setTimeout(()=>r(null),1200))]).then(async imgs=>{
++    for(const left of [true,false]){
++      const has=()=>left?b.pageL:b.pageR;
++      await afterFrame(); if(!live()||has()) continue; const c=pageCanvas(b,left,imgs);
++      await afterFrame(); if(!live()||has()) continue; const t=pageTex(c);
++      await afterFrame(); if(!live()||has()){ t.dispose(); continue; }
++      const t0=performance.now(); R2.initTexture(t); pageT("upload",t0); attachPage(b,left,t,!imgs);
++    }
++    if(live()&&b.pageBare){ b.pageBare=false; fillPhotos(b); }
++  });
++}
++function ensurePagesNow(b){   /* 要翻開了：還沒做好的頁立刻先畫（照片已到就直接畫進去，否則之後補） */
++  const im=b.pageImgs||null;
++  for(const left of [true,false]) if(!(left?b.pageL:b.pageR)) attachPage(b,left,pageTex(pageCanvas(b,left,im)),!im);
++  if(b.pageBare){ b.pageBare=false; fillPhotos(b); }
+ }
+ function flyIn(b,ms=1100){
+   const to=focusPose("closed"), fp=b.obj.position.clone(), fq=b.obj.quaternion.clone(), fs=b.obj.scale.x;
+@@ -1273,7 +1312,8 @@ function restoreBook(b){
+   scene2.remove(b.obj); scene.add(b.obj);
+   [b.acr,b.acrR,b.print,b.spine].forEach(m=>m.material.dispose());
+   b.acr.material=b.acrR.material=acrylicMat; b.print.material=PRINT[b.e.cat]; b.spine.material=spineMat;
+-  [b.pageL,b.pageR].forEach(m=>{ m.parent.remove(m); m.material.map.dispose(); m.material.dispose(); });
++  [b.pageL,b.pageR].forEach(m=>{ if(!m) return; m.parent.remove(m); m.material.map.dispose(); m.material.dispose(); });
++  b.pageL=b.pageR=null; b.pagesP=null; b.pageBare=false; b.pageGen=(b.pageGen||0)+1;
+   b.away=false;
+ }
+ const fcap=document.getElementById("fcap");
+@@ -1285,6 +1325,7 @@ async function focusBook(b){
+   document.body.classList.add("focus");
+   await flyIn(b);
+   state="focus"; capShow(b);
++  schedulePages(b);   /* 書停穩了才做內頁 */
+ }
+ /* 特寫中左右滑：左滑＝下一號、右滑＝前一號（篩選時只在顯示中的書之間切換） */
+ async function swapFocus(dir){
+@@ -1293,6 +1334,7 @@ async function swapFocus(dir){
+   const idx=list.indexOf(focused), nb=list[(idx+dir+list.length)%list.length];
+   if(!nb||nb===focused) return;
+   state="busy"; const old=focused; focused=nb; capHide();
++  old.pageGen=(old.pageGen||0)+1;   /* 舊書要離開了：不再繼續做它的內頁（免得占用滑動動畫的時間） */
+   prepFocus(nb);
+   /* 新書從畫面外側滑入，舊書往另一側滑出 */
+   const to=focusPose("closed"), right=new V3(1,0,0).applyQuaternion(cam2.quaternion);
+@@ -1305,12 +1347,15 @@ async function swapFocus(dir){
+   capShow(nb);
+   restoreBook(old); old.obj.position.copy(old.from.p); old.obj.quaternion.copy(old.from.q); old.obj.scale.setScalar(old.from.s);
+   state="focus";
++  schedulePages(nb);
+ }
+ async function openSeq(){
+   const b=focused; state="busy"; const A=.06; capHide();
++  schedulePages(b);
+   const r0=b.rig.rotation.clone();
+   await tween(950,k=>{ const e=ease(k); b.book.position.x=.8*e; b.rig.position.x=-.4*e;
+     b.rig.rotation.x=r0.x*(1-e); b.rig.rotation.y=r0.y*(1-e); });
++  ensurePagesNow(b);   /* 封面接著要變透明、翻開，內頁一定要在 */
+   const p0=b.obj.position.clone(), to=focusPose(MOBILE?"openM":"open");
+   if(MOBILE){ pv.x=pv.tx=.338; pv.y=pv.ty=0; pv.zoom=pv.tzoom=1; pv.d=to.p.distanceTo(cam2.position); pv.dir.copy(to.p).sub(cam2.position).normalize(); }
+   await tween(750,k=>{ const e=ease(k); b.rig.position.x=-.4-.4*e; b.obj.position.lerpVectors(p0,to.p,e);
+@@ -1334,6 +1379,7 @@ async function goBack(){
+   if(state==="open"){ await closeSeq(); }
+   if(state!=="focus") return;
+   const b=focused; state="busy"; capHide(); document.body.classList.remove("focus");
++  b.pageGen=(b.pageGen||0)+1;   /* 書要飛回去了：不再繼續做內頁 */
+   await flyOut(b);
+   restoreBook(b); focused=null; state="field";
+ }
+@@ -1446,24 +1492,25 @@ function dofSize(){ if(!DOF.ok) return; const v=R1.getDrawingBufferSize(new THRE
+    再不夠就改用「輕量景深」（景深畫面不做 4 倍反鋸齒、取樣從 22 次減為 12 次）。
+    1) 每 1.5 秒看一次平均幀間隔（去掉最慢的 10%）。連續兩段低於約 48fps 就降一級；接著量 0.75 秒，沒有變順（例如省電模式鎖 30fps）就恢復並不再往下降。
+       一直很順（約 20 秒）會試著升回一級，升上去後不夠順就退回（同一級失敗兩次就不再試）。剛載入、關書／選單、切回分頁、調整視窗後的轉場不列入。
+-   2) 手機一開始就從 1.5 倍解析度起跳（手機螢幕密度高、又有景深，看不出差別），之後只會往下調、不會調回 1.5 倍以上（也比較省電）。
+-   3) 主畫面被模糊蓋住時（點開書閱讀、打開獎項選單）：0.5 秒後改用一半解析度、每兩格畫一次（景深照做）。
++   2) （12-11 曾讓手機從 1.5 倍起跳；12-12 依 Pixel 7 實測每種畫質都有 90fps，改回和電腦一樣從最高畫質開始，跑不動時再往下調。）
++   3) 主畫面被模糊蓋住時（點開書閱讀、打開獎項選單）：0.5 秒後每兩格畫一次（景深照做）。
++      （12-10 版還會同時降成一半解析度，但每次切換都要重建畫布，進出特寫時會頓一下，12-12 拿掉。）
+    特寫的書（R2）不受影響。網址加 ?perf 會在左上角顯示 fps 與目前畫質；加 ?bench 會自動輪流測試各種畫質並列出結果。 */
+ const QUAL={max:R1.getPixelRatio(), applied:R1.getPixelRatio(), win:[], t:0, bad:0, good:0, trigger:1e9, floor:1e9, trial:null, probe:null, fail:{}, grace:2, back:0, skip:0, dirty:false, hold:false, log:[], t0:performance.now()};
+ QUAL.min=QUAL.max>1?1:Math.min(QUAL.max,.75);
+ QUAL.ladder=[]; for(let p=QUAL.max;p>QUAL.min+1e-3;p=Math.max(QUAL.min,p-.25)) QUAL.ladder.push({pr:+p.toFixed(3),msaa:4,taps:22});
+ QUAL.ladder.push({pr:QUAL.min,msaa:4,taps:22});
+ if(DOF.ok) QUAL.ladder.push({pr:QUAL.min,msaa:0,taps:12});   /* 最後一級：輕量景深 */
+-QUAL.lvl=MOBILE?Math.max(0,QUAL.ladder.findIndex(q=>q.pr<=1.5+1e-3)):0;   /* 手機從 1.5 倍起跳 */
++QUAL.lvl=0;
+ QUAL.top=QUAL.lvl;   /* 往上調最多到起跳的那一級 */
+ function qualLog(m){ QUAL.log.push(`${((performance.now()-QUAL.t0)/1000).toFixed(0)}s ${m}`); if(QUAL.log.length>6) QUAL.log.shift(); }
+ function qualApply(){
+-  const L=QUAL.ladder[QUAL.lvl], pr=QUAL.back>.5?Math.max(.5,L.pr*.5):L.pr;
++  const L=QUAL.ladder[QUAL.lvl], pr=L.pr;
+   if(DOF.ok){
+     if(dofRT.samples!==L.msaa){ const old=dofRT; dofRT=dofTarget(L.msaa); dofQ.uniforms.tC.value=dofRT.texture; dofQ.uniforms.tD.value=dofRT.depthTexture; old.dispose(); old.depthTexture.dispose(); dofSize(); QUAL.dirty=true; }
+     if(dofQ.defines.TAPS!==L.taps){ dofQ.defines.TAPS=L.taps; dofQ.needsUpdate=true; QUAL.dirty=true; } }
+   if(Math.abs(pr-QUAL.applied)<1e-3) return;
+-  QUAL.applied=pr; R1.setPixelRatio(pr); R1.setSize(innerWidth,innerHeight,false); dofSize(); QUAL.dirty=true;
++  QUAL.applied=pr; R1.setPixelRatio(pr); dofSize(); QUAL.dirty=true;   /* setPixelRatio 本身就會重設畫布大小，不必再 setSize 一次（每次都會重建畫布） */
+ }
+ const qualName=L=>`${L.pr}倍${L.nodof?"、無景深":L.msaa?"":"、輕量景深"}`;
+ function adaptQuality(raw,dt){
+@@ -1498,19 +1545,41 @@ function perfTick(raw){
+   PERF.n=0; PERF.t=0;
+ }
+ if(PERF&&/[?&]bench\b/.test(location.search)) (async()=>{   /* 自動測試：在同一個畫面輪流換畫質，每種量 3 秒 */
+-  QUAL.hold=true; QUAL.top=0; const wait=ms=>new Promise(r=>setTimeout(r,ms));
++  QUAL.hold=true; QUAL.top=0; const SAVED_LADDER=QUAL.ladder; const wait=ms=>new Promise(r=>setTimeout(r,ms));
+   const meas=ms=>new Promise(res=>{ const d=[]; let last=performance.now(), t0=last; function f(now){ d.push(now-last); last=now; if(now-t0<ms) requestAnimationFrame(f); else { d.sort((a,b)=>a-b); const k=Math.max(1,Math.floor(d.length*.9)); let s=0; for(let i=0;i<k;i++) s+=d[i]; res(1000/(s/k)); } } requestAnimationFrame(f); });
+   const M=QUAL.max, cfg=[{pr:M,msaa:4,taps:22,name:`原本（${M} 倍）`},{pr:Math.min(M,1.5),msaa:4,taps:22},{pr:Math.min(M,1.25),msaa:4,taps:22},{pr:Math.min(M,1),msaa:4,taps:22},
+     {pr:Math.min(M,1.5),msaa:0,taps:12},{pr:Math.min(M,1),msaa:0,taps:12},{pr:Math.min(M,1.5),msaa:0,taps:22,nodof:true},{pr:Math.min(M,1),msaa:0,taps:22,nodof:true}].filter(c=>DOF.ok||!c.nodof).filter((c,i,a)=>a.findIndex(o=>o.pr===c.pr&&o.msaa===c.msaa&&o.taps===c.taps&&!!o.nodof===!!c.nodof)===i);
+   let gpu=""; try{ const g=R1.getContext(), e=g.getExtension("WEBGL_debug_renderer_info"); gpu=e?g.getParameter(e.UNMASKED_RENDERER_WEBGL):""; }catch(e){}
+-  const head=`自動測試（請不要觸碰畫面，約 ${Math.round(cfg.length*3.8+4)} 秒）\n螢幕 ${screen.width}×${screen.height}、密度 ${devicePixelRatio}${gpu?"\n"+gpu:""}`;
++  const head=`自動測試（請不要觸碰畫面，約 ${Math.round(cfg.length*3.8+40)} 秒）\n螢幕 ${screen.width}×${screen.height}、密度 ${devicePixelRatio}${gpu?"\n"+gpu:""}`;
+   const rows=[]; PERF.bench=head+"\n準備中…"; await wait(4000);
+   for(const c of cfg){ QUAL.ladder=[c]; QUAL.lvl=0; qualApply(); PERF.bench=head+"\n"+rows.join("\n")+`\n測試中：${c.name||qualName(c)}…`; await wait(800); const fps=await meas(3000); rows.push(`${(c.name||qualName(c)).padEnd(10,"　")} ${fps.toFixed(0)} fps`); }
+-  PERF.bench=head.replace(/（請不要.*?）/,"")+"\n"+rows.join("\n")+"\n\n測完了，請把這個畫面截圖傳回來";
+-  QUAL.ladder=[cfg[0]]; QUAL.lvl=0; qualApply();
++  QUAL.ladder=SAVED_LADDER; QUAL.lvl=0; qualApply();
++  /* 操作測試：自動做一連串操作，記下每段的 fps 與「最慢的一格」（毫秒）。卡頓看的是最慢的一格。
++     每個操作等前一個真的做完才開始，量到它做完再多 0.5 秒；條件不符就標「未執行」，慢的手機也不會誤判。
++     用實際時鐘計時（瀏覽器給畫格的時間戳記有時會把主執行緒的卡頓藏起來） */
++  const frames=(done,minMs,start)=>new Promise(res=>{ const d=[]; let last=start, fin=null; Promise.resolve(done).then(()=>fin=performance.now(),()=>fin=performance.now());
++    function f(){ const now=performance.now(); d.push(now-last); last=now; if((fin===null||now-fin<500||now-start<minMs)&&now-start<20000) requestAnimationFrame(f); else res({fps:d.length*1000/(now-start), worst:Math.max(...d), slow:d.filter(x=>x>50).length}); } requestAnimationFrame(f); });
++  const pick=()=>books.filter(b=>!b.hidden&&!b.away).map(b=>{ const v=b.obj.position.clone().project(cam); return {b,d:Math.hypot(v.x,v.y),ok:v.z<1}; }).filter(o=>o.ok).sort((p,q)=>p.d-q.d)[0]?.b;
++  const drag=()=>new Promise(r=>{ const t0=performance.now(); const f=()=>{ const el=performance.now()-t0; view.tx+=el<750?.05:-.05; clampView(); view.x=view.tx; if(el<1500) requestAnimationFrame(f); else r(); }; requestAnimationFrame(f); });
++  const open1=()=>{ const b=pick(); return b?focusBook(b).then(()=>b.pagesP):false; };   /* 量到書停穩、內頁也做好 */
++  const ops=[["場景靜止",null,()=>{ if(state==="splash") leaveSplash(); },1500],["選獎項（鏡頭飛行）","field",()=>centerOnBook(CATS[3]),2000],
++    ["拖曳畫面","field",drag,0],["打開獎項選單","field",()=>openMenu(),2000],["關閉選單",null,()=>closeMenu(),1200],
++    ["點開書（第一次）","field",open1,0],["翻開內頁","focus",()=>openSeq(),0],["闔上","open",()=>closeSeq(),0],
++    ["換下一本","focus",()=>swapFocus(1).then(()=>focused&&focused.pagesP),0],["回到書海","focus",()=>goBack(),0],
++    ["點開書（第二次）","field",open1,0],["翻開內頁（第二次）","focus",()=>openSeq(),0],["闔上回書海","open",()=>goBack(),0]];
++  const orows=[]; const CATS=[...new Set(DATA.map(e=>e.cat))];
++  for(const [name,need,fn,minMs] of ops){ PERF.bench=head+"\n"+rows.join("\n")+"\n\n操作測試：\n"+orows.join("\n")+`\n測試中：${name}…`;
++    for(let w=0;need&&state!==need&&w<100;w++) await wait(100);
++    const row=name.padEnd(9,"　")+" ";
++    if(need&&state!==need){ orows.push(row+`未執行（狀態 ${state}）`); continue; }
++    const start=performance.now(), done=fn();
++    if(done===false){ orows.push(row+"未執行（畫面中找不到書）"); continue; }
++    const r=await frames(done,minMs,start); orows.push(row+`${r.fps.toFixed(0)} fps　最慢 ${r.worst.toFixed(0)} ms${r.slow?`（${r.slow} 格超過 50ms）`:""}`); await wait(300); }
++  const ms=v=>v==null?"-":v.toFixed(0);
++  PERF.bench=head.replace(/（請不要.*?）/,"")+"\n"+rows.join("\n")+"\n\n操作測試（最慢一格越小越順）：\n"+orows.join("\n")+(typeof PAGE_T==="object"&&PAGE_T.draw!=null?`\n內頁最慢：排版 ${ms(PAGE_T.draw)}、讀出 ${ms(PAGE_T.read)}、上傳 ${ms(PAGE_T.upload)} ms`:"")+"\n\n測完了，請把這個畫面截圖傳回來";
+ })();
+ function renderMain(dt){
+-  if(QUAL.back>.5&&!QUAL.dirty&&(QUAL.skip^=1)) return;   /* 被模糊蓋住時：一半解析度、每兩格畫一次 */
++  if(QUAL.back>.5&&!QUAL.dirty&&(QUAL.skip^=1)) return;   /* 被模糊蓋住時：每兩格畫一次 */
+   QUAL.dirty=false;
+   if(!DOF.ok||QUAL.ladder[QUAL.lvl].nodof){ R1.render(scene,cam); return; }
+   const tgt=clamp(view.ref||view.maxD||4.4,1.2,(view.maxD||4.4)*1.4);
+@@ -1520,6 +1589,21 @@ function renderMain(dt){
+ 
+ function resize(){ [R1,R2].forEach(r=>r.setSize(innerWidth,innerHeight,false)); dofSize(); QUAL.dirty=true; QUAL.grace=Math.max(QUAL.grace,1); cam.aspect=innerWidth/innerHeight; cam.updateProjectionMatrix(); cam2.aspect=cam.aspect; cam2.updateProjectionMatrix(); }
+ addEventListener("resize",resize); resize();
++/* 特寫畫面（R2）預熱：開場畫面期間，先用一本書（含一頁內頁）在特寫畫面真的畫一次再清掉——
++   著色程式、顯示卡驅動的最後一步編譯、共用貼圖都先準備好，第一次點開書時就不用等（手機上這些很慢）。
++   預熱用的書不放進場景、材質留著（著色程式才不會被回收）；不影響畫面與角色動態。 */
++let r2Warm=null;
++function warmR2(){ if(r2Warm) return; try{   /* 已經點開書也照樣準備（只有「畫一次」會略過） */
++  const T=r2Warm=buildTrophy(books[0].e);
++  T.acr.material=makeAcrylic(); T.print.material=T.print.material.clone(); T.spine.material=spineMat.clone();
++  const pg=new THREE.Mesh(coverGeo,faithful(COVERS.find(Boolean)||null,{emissiveIntensity:.86,color:0x505050})); pg.rotation.y=Math.PI; T.pivot.add(pg);
++  T.obj.traverse(o=>{ o.frustumCulled=false; });
++  const draw=()=>{ if(focused) return; scene2.add(T.obj); R2.render(scene2,cam2); scene2.remove(T.obj); R2.clear(); };
++  (R2.compileAsync?R2.compileAsync(T.obj,cam2,scene2):Promise.resolve()).then(()=>setTimeout(draw,0),()=>{});
++  const texs=[...new Set([...Object.values(PRINT).map(m=>m.map),spineMat.map,edgeMat.map,...COVERS].filter(Boolean))];
++  let i=0; const up=()=>{ if(i<texs.length){ if(!focused) R2.initTexture(texs[i++]); setTimeout(up,40); } }; setTimeout(up,300);
++}catch(e){} }
++requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(warmR2,0)));
+ const DTMAX=location.search.includes("fast")?.6:.05; const clock=new THREE.Clock(); let hintT=0;
+ function frame(){
+   const raw=clock.getDelta(), dt=Math.min(DTMAX,raw), t=clock.elapsedTime; adaptQuality(raw,dt);
