@@ -1,8 +1,8 @@
 diff --git a/index.html b/index.html
-index 7ea5167..825c1e4 100644
+index 4cba8e8..a7c20f6 100644
 --- a/index.html
 +++ b/index.html
-@@ -1018,9 +1018,11 @@ function pageRight(e){ return canvasTex(1320,1900,(g,W,H)=>drawRight(g,W,H,e,nul
+@@ -1080,9 +1080,11 @@ function pageRight(e){ return canvasTex(1320,1900,(g,W,H)=>drawRight(g,W,H,e,nul
  /* 內頁用到的字先載好（Google 字型依字元分包載入，canvas 不會自動觸發） */
  function fontsFor(e){ const txt=[e.catLabel,e.name,e.title,e.reason,"案例介紹文字整理｜圖片提供攝影",e.writer,e.credit,e.photoBy].join("");
    return Promise.all(["300","400","600","700"].map(w=>document.fonts.load(`${w} 30px "Noto Sans TC"`,txt)).concat([document.fonts.load('200 30px "Mulish"',(e.catEn||[]).join(" ")+"Shopping Design Award Taiwan BEST100")])).catch(()=>{}); }
@@ -17,13 +17,13 @@ index 7ea5167..825c1e4 100644
  
  /* ================= 獎項選單：點獎項展開得獎者，點得獎者鏡頭飛到該書 ================= */
  const catsEl=document.getElementById("cats");
-@@ -1255,11 +1257,48 @@ function prepFocus(b){
+@@ -1363,11 +1365,47 @@ function prepFocus(b){
    scene.remove(b.obj); scene2.add(b.obj);
    /* 專屬材質（可單獨淡出） */
    b.acr.material=makeAcrylic(); b.acrR.material=makeAcrylic(); b.print.material=b.print.material.clone(); b.spine.material=spineMat.clone();
 -  b.pageL=new THREE.Mesh(coverGeo,faithful(pageLeft(b.e),{emissiveIntensity:.86,color:0x505050}));
 -  b.pageL.rotation.y=Math.PI; b.pageL.position.set(.338,0,-.0008); b.pivot.add(b.pageL);
--  b.pageR=new THREE.Mesh(new THREE.PlaneGeometry(.66,.948),faithful(pageRight(b.e),{emissiveIntensity:.86,color:0x505050}));
+-  b.pageR=new THREE.Mesh(coverGeo,faithful(pageRight(b.e),{emissiveIntensity:.86,color:0x505050}));
 -  b.pageR.position.z=.0852; b.book.add(b.pageR);
 -  fillPhotos(b);
 +  b.pageGen=(b.pageGen||0)+1; b.pageL=b.pageR=null; b.pagesP=null; b.pageBare=false;   /* 內頁延後產生（見 schedulePages） */
@@ -34,7 +34,6 @@ index 7ea5167..825c1e4 100644
 +   都排在那一格畫完之後的空檔；改用 CPU 畫布（排版、字型、照片都一樣，只有反鋸齒邊緣有肉眼看不出的細微差異）。
 +   要翻開時還沒好就立刻先畫，照片到了再補（同原本）。 */
 +const PAGE_T={};   /* ?bench 用：各步驟最慢的毫秒數 */
-+const PAGE_R_GEO=new THREE.PlaneGeometry(.66,.948);   /* 右頁共用一個形狀（原本每次點開都新建、用完沒釋放） */
 +function pageT(k,t){ const d=performance.now()-t; if(!(PAGE_T[k]>=d)) PAGE_T[k]=d; }
 +function pageAssets(b){ return Promise.all([loadPhotos(b.e).then(imgs=>Promise.all(imgs.map(im=>im&&im.decode?im.decode().catch(()=>0):0)).then(()=>imgs)),
 +  fontsFor(b.e),b.e.coverChar?loadImg(b.e.coverChar).then(im=>{ if(im) b.e._charImg=im; }):0]).then(([imgs])=>b.pageImgs=imgs); }
@@ -46,7 +45,7 @@ index 7ea5167..825c1e4 100644
 +  const t0=performance.now(), t=new THREE.Texture(c.getContext("2d").getImageData(0,0,c.width,c.height)); pageT("read",t0);
 +  t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=8; t.userData.cv=c; t.needsUpdate=true; return t; }
 +function attachPage(b,left,t,bare){
-+  const m=new THREE.Mesh(left?coverGeo:PAGE_R_GEO,faithful(t,{emissiveIntensity:.86,color:0x505050}));
++  const m=new THREE.Mesh(coverGeo,faithful(t,{emissiveIntensity:.86,color:0x505050}));
 +  if(left){ m.rotation.y=Math.PI; m.position.set(.338,0,-.0008); b.pivot.add(m); b.pageL=m; } else { m.position.z=.0852; b.book.add(m); b.pageR=m; }
 +  m.userData.bare=!!bare; if(bare) b.pageBare=true;   /* 還沒有照片的頁，照片到了再補（只補這些頁） */
 +}
@@ -71,7 +70,7 @@ index 7ea5167..825c1e4 100644
  }
  function flyIn(b,ms=1100){
    const to=focusPose("closed"), fp=b.obj.position.clone(), fq=b.obj.quaternion.clone(), fs=b.obj.scale.x;
-@@ -1273,7 +1312,8 @@ function restoreBook(b){
+@@ -1381,7 +1419,8 @@ function restoreBook(b){
    scene2.remove(b.obj); scene.add(b.obj);
    [b.acr,b.acrR,b.print,b.spine].forEach(m=>m.material.dispose());
    b.acr.material=b.acrR.material=acrylicMat; b.print.material=PRINT[b.e.cat]; b.spine.material=spineMat;
@@ -81,7 +80,7 @@ index 7ea5167..825c1e4 100644
    b.away=false;
  }
  const fcap=document.getElementById("fcap");
-@@ -1285,6 +1325,7 @@ async function focusBook(b){
+@@ -1393,6 +1432,7 @@ async function focusBook(b){
    document.body.classList.add("focus");
    await flyIn(b);
    state="focus"; capShow(b);
@@ -89,7 +88,7 @@ index 7ea5167..825c1e4 100644
  }
  /* 特寫中左右滑：左滑＝下一號、右滑＝前一號（篩選時只在顯示中的書之間切換） */
  async function swapFocus(dir){
-@@ -1293,6 +1334,7 @@ async function swapFocus(dir){
+@@ -1401,6 +1441,7 @@ async function swapFocus(dir){
    const idx=list.indexOf(focused), nb=list[(idx+dir+list.length)%list.length];
    if(!nb||nb===focused) return;
    state="busy"; const old=focused; focused=nb; capHide();
@@ -97,7 +96,7 @@ index 7ea5167..825c1e4 100644
    prepFocus(nb);
    /* 新書從畫面外側滑入，舊書往另一側滑出 */
    const to=focusPose("closed"), right=new V3(1,0,0).applyQuaternion(cam2.quaternion);
-@@ -1305,12 +1347,15 @@ async function swapFocus(dir){
+@@ -1413,12 +1454,15 @@ async function swapFocus(dir){
    capShow(nb);
    restoreBook(old); old.obj.position.copy(old.from.p); old.obj.quaternion.copy(old.from.q); old.obj.scale.setScalar(old.from.s);
    state="focus";
@@ -113,7 +112,7 @@ index 7ea5167..825c1e4 100644
    const p0=b.obj.position.clone(), to=focusPose(MOBILE?"openM":"open");
    if(MOBILE){ pv.x=pv.tx=.338; pv.y=pv.ty=0; pv.zoom=pv.tzoom=1; pv.d=to.p.distanceTo(cam2.position); pv.dir.copy(to.p).sub(cam2.position).normalize(); }
    await tween(750,k=>{ const e=ease(k); b.rig.position.x=-.4-.4*e; b.obj.position.lerpVectors(p0,to.p,e);
-@@ -1334,6 +1379,7 @@ async function goBack(){
+@@ -1442,6 +1486,7 @@ async function goBack(){
    if(state==="open"){ await closeSeq(); }
    if(state!=="focus") return;
    const b=focused; state="busy"; capHide(); document.body.classList.remove("focus");
@@ -121,7 +120,7 @@ index 7ea5167..825c1e4 100644
    await flyOut(b);
    restoreBook(b); focused=null; state="field";
  }
-@@ -1446,24 +1492,25 @@ function dofSize(){ if(!DOF.ok) return; const v=R1.getDrawingBufferSize(new THRE
+@@ -1577,24 +1622,25 @@ function dofSize(){ if(!DOF.ok) return; const v=R1.getDrawingBufferSize(new THRE
     再不夠就改用「輕量景深」（景深畫面不做 4 倍反鋸齒、取樣從 22 次減為 12 次）。
     1) 每 1.5 秒看一次平均幀間隔（去掉最慢的 10%）。連續兩段低於約 48fps 就降一級；接著量 0.75 秒，沒有變順（例如省電模式鎖 30fps）就恢復並不再往下降。
        一直很順（約 20 秒）會試著升回一級，升上去後不夠順就退回（同一級失敗兩次就不再試）。剛載入、關書／選單、切回分頁、調整視窗後的轉場不列入。
@@ -152,7 +151,7 @@ index 7ea5167..825c1e4 100644
  }
  const qualName=L=>`${L.pr}倍${L.nodof?"、無景深":L.msaa?"":"、輕量景深"}`;
  function adaptQuality(raw,dt){
-@@ -1498,19 +1545,41 @@ function perfTick(raw){
+@@ -1629,19 +1675,41 @@ function perfTick(raw){
    PERF.n=0; PERF.t=0;
  }
  if(PERF&&/[?&]bench\b/.test(location.search)) (async()=>{   /* 自動測試：在同一個畫面輪流換畫質，每種量 3 秒 */
@@ -198,8 +197,8 @@ index 7ea5167..825c1e4 100644
 +  if(QUAL.back>.5&&!QUAL.dirty&&(QUAL.skip^=1)) return;   /* 被模糊蓋住時：每兩格畫一次 */
    QUAL.dirty=false;
    if(!DOF.ok||QUAL.ladder[QUAL.lvl].nodof){ R1.render(scene,cam); return; }
-   const tgt=clamp(view.ref||view.maxD||4.4,1.2,(view.maxD||4.4)*1.4);
-@@ -1520,6 +1589,21 @@ function renderMain(dt){
+   let tgt=clamp(view.ref||view.maxD||4.4,1.2,(view.maxD||4.4)*1.4);
+@@ -1654,6 +1722,21 @@ function renderMain(dt){
  
  function resize(){ [R1,R2].forEach(r=>r.setSize(innerWidth,innerHeight,false)); dofSize(); QUAL.dirty=true; QUAL.grace=Math.max(QUAL.grace,1); cam.aspect=innerWidth/innerHeight; cam.updateProjectionMatrix(); cam2.aspect=cam.aspect; cam2.updateProjectionMatrix(); }
  addEventListener("resize",resize); resize();

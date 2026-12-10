@@ -1,5 +1,5 @@
 diff --git a/index.html b/index.html
-index 51c09fb..c61a29e 100644
+index 85bcd05..0b48786 100644
 --- a/index.html
 +++ b/index.html
 @@ -21,6 +21,8 @@ TYPE    Noto Sans TC
@@ -11,7 +11,7 @@ index 51c09fb..c61a29e 100644
  #bg .b1{width:70vmax;height:70vmax;left:-15vmax;top:-30vmax;background:radial-gradient(closest-side,#cdcdcd,rgba(205,205,205,0));animation:d1 16s ease-in-out infinite alternate}
  #bg .b2{width:60vmax;height:60vmax;right:-20vmax;top:10vmax;background:radial-gradient(closest-side,#9c9c9c,rgba(156,156,156,0));animation:d2 21s ease-in-out infinite alternate}
  #bg .b3{width:55vmax;height:55vmax;left:20vmax;bottom:-35vmax;background:radial-gradient(closest-side,#353535,rgba(53,53,53,0));animation:d3 14s ease-in-out infinite alternate}
-@@ -171,13 +173,15 @@ const SPINE=await loadTex("assets/spine.png");
+@@ -176,13 +178,15 @@ const SPINE=await loadTex("assets/spine.png");
  /* ================= 渲染器與場景 ================= */
  const V3=THREE.Vector3, rand=(a,b)=>a+Math.random()*(b-a), clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
  const ease=k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
@@ -30,16 +30,16 @@ index 51c09fb..c61a29e 100644
  function mkScene(r){
    const s=new THREE.Scene(); const pm=new THREE.PMREMGenerator(r);
    s.environment=pm.fromScene(new RoomEnvironment(),0.04).texture;
-@@ -463,7 +467,7 @@ function spinStep(c,dt){
+@@ -477,7 +481,7 @@ function spinStep(c,dt){
    c.inner.rotation.y=c.yaw+c.spinA;
  }
  /* 極近景避讓：比「正在看的那本書」更靠近鏡頭、又擋在畫面裡的書與角色，會緩緩往畫面外側讓開 */
--let viewTarget=null; const camF=new V3(), camR=new V3(), camU=new V3(), avV=new V3(), avT=new V3();
-+let viewTarget=null; const camF=new V3(), camR=new V3(), camU=new V3(), avV=new V3(), avT=new V3(), avP=new V3(), avB=new V3(), avQ=new V3();
+-const camF=new V3(), camR=new V3(), camU=new V3(), avV=new V3(), avT=new V3();
++const camF=new V3(), camR=new V3(), camU=new V3(), avV=new V3(), avT=new V3(), avP=new V3(), avB=new V3(), avQ=new V3();
  function avoidTarget(pos,r,limitZ,out){
    avV.subVectors(pos,cam.position); const z=avV.dot(camF); out.set(0,0,0);
    if(z<=-r||z>=limitZ+.6) return out;
-@@ -488,24 +492,24 @@ function computeAvoid(dt){
+@@ -502,25 +506,25 @@ function computeAvoid(dt){
    updateGuard(dt,VT);
    const lim=T?Math.max(1.1,tz-.45):1.6;
    /* 臨界阻尼彈簧＋速度上限：起步、停止都很緩和 */
@@ -51,13 +51,14 @@ index 51c09fb..c61a29e 100644
 +      const sp=v.length(), mx=fast?3.5:.55; if(sp>mx) v.multiplyScalar(mx/sp); p.addScaledVector(v,h); } };
    for(const b of books){
      if(b.away){ continue; }
--    if(!active||b===T||b.hidden) avT.set(0,0,0); else avoidTarget(b.obj.position.clone().sub(b.avoid),.62,lim,avT);
+-    if(!active||b===T||b.hidden||b.summon) avT.set(0,0,0); else avoidTarget(b.obj.position.clone().sub(b.avoid),.62,lim,avT);
 -    b.avoidV=b.avoidV||new V3(); ease2({p:b.avoid,v:b.avoidV});
-+    if(!active||b===T||b.hidden) avT.set(0,0,0); else avoidTarget(avP.copy(b.obj.position).sub(b.avoid),.62,lim,avT);
++    if(!active||b===T||b.hidden||b.summon) avT.set(0,0,0); else avoidTarget(avP.copy(b.obj.position).sub(b.avoid),.62,lim,avT);
 +    b.avoidV=b.avoidV||new V3(); ease2(b.avoid,b.avoidV);
    }
    for(const c of chars){
      if(c.bg||c.showcase) continue;
+     if(c.state==="held"||c.state==="thrown"){ c.avoid.set(0,0,0); c.avoidV&&c.avoidV.set(0,0,0); c.gLock=null; continue; }   /* 被抓住、被丟出去的角色不讓開（也不受對焦保護推動） */
 -    const base=c.root.position.clone().sub(c.avoidA);   /* 用還沒加避讓的位置來算（和書一樣），才會完整讓出，不會只讓一半 */
 +    const base=avB.copy(c.root.position).sub(c.avoidA);   /* 用還沒加避讓的位置來算（和書一樣），才會完整讓出，不會只讓一半 */
      let hot=false;
@@ -71,8 +72,8 @@ index 51c09fb..c61a29e 100644
 +    c.avoidV=c.avoidV||new V3(); ease2(c.avoid,c.avoidV,c.gCold<1);
    }
  }
- function applyCharAvoid(){ for(const c of chars){ if(c.bg||c.showcase) continue; c.root.position.add(c.avoid); c.avoidA.copy(c.avoid); } }
-@@ -520,12 +524,14 @@ function applyCharAvoid(){ for(const c of chars){ if(c.bg||c.showcase) continue;
+ /* 鏡頭中央沒有可對焦的書時，等一下後讓最近的一本慢慢飄到鏡頭前 */
+@@ -563,12 +567,14 @@ function applyCharAvoid(){ for(const c of chars){ if(c.bg||c.showcase) continue;
     GUARD.M：書本四周多留的邊（世界單位）；調大＝角色離對焦的書更遠。 */
  var GUARD={book:null,auto:null,still:0,chk:0,Gd:null,Gc:null,M:.2};
  const gA=new V3(), gB=new V3(), gC=new V3(), gPush=new V3(), gTmp=new V3(), gUp=new V3(), gF=new V3(), gR=new V3(), gU=new V3(), gQ=new THREE.Quaternion(), gDv=new V3(), gL=new V3(), gM=new THREE.Matrix4();
@@ -90,7 +91,7 @@ index 51c09fb..c61a29e 100644
  }
  /* 書是否在畫面中間範圍（k＝1 為畫面邊緣）；dest＝以鏡頭要去的位置判斷 */
  function inWin(b,k,dest){
-@@ -538,8 +544,8 @@ function inWin(b,k,dest){
+@@ -581,8 +587,8 @@ function inWin(b,k,dest){
  function setGuard(T){
    GUARD.book=T||null;
    if(!T){ GUARD.Gd=GUARD.Gc=null; return; }
@@ -101,7 +102,7 @@ index 51c09fb..c61a29e 100644
    else GUARD.Gc=null;                                                            /* 這本還沒進畫面（鏡頭飛行中）：先不推角色 */
  }
  /* 角色身體以沿身體軸的三顆球近似（up：身體向上方向，sq：伸縮）；pad 只加在畫面平面上 */
-@@ -760,7 +766,7 @@ function collideBooks(){
+@@ -818,7 +824,7 @@ function collideBooks(){
        for(const b of books){
          if(b.away||b.vis<.3) continue;
          if(sC.distanceToSquared(b.obj.position)>(c.rc+.75)**2) continue;
@@ -110,7 +111,7 @@ index 51c09fb..c61a29e 100644
          cL.copy(sC).applyMatrix4(b._inv);
          cQ.set(clamp(cL.x,-BOXH.x,BOXH.x),clamp(cL.y,-BOXH.y,BOXH.y),clamp(cL.z,-BOXH.z,BOXH.z));
          const inside=cQ.equals(cL);
-@@ -793,8 +799,17 @@ function bodySpheres(c,out){
+@@ -855,8 +861,17 @@ function bodySpheres(c,out){
  }
  /* 角色之間保持距離：近一點就溫和地推開（個人空間），真的碰到就直接分開 */
  const GAP=.45;
@@ -129,7 +130,7 @@ index 51c09fb..c61a29e 100644
    for(let i=0;i<chars.length;i++){ const a=chars[i]; if(a.showcase) continue; cA.copy(a.root.position); cA.y+=a.h*.5;
      for(let j=i+1;j<chars.length;j++){ const b=chars[j]; if(b.showcase) continue; cB.copy(b.root.position); cB.y+=b.h*.5;
        const ma=a.size**3, mb=b.size**3, fa=mb/(ma+mb), fb=ma/(ma+mb);
-@@ -806,8 +821,8 @@ function separateChars(dt){
+@@ -868,8 +883,8 @@ function separateChars(dt){
          if(a.bg) a.root.position.addScaledVector(dV,k*fa); if(b.bg) b.root.position.addScaledVector(dV,-k*fb); }
        if(d>a.r+b.r+a.h+b.h) continue;
        /* 2) 實際身體（沿高度的球）不可碰觸，保留間距 */
@@ -140,16 +141,16 @@ index 51c09fb..c61a29e 100644
        if(best>0){
          a.root.position.addScaledVector(n,best*fa); b.root.position.addScaledVector(n,-best*fb);
          if(!a.bg) a.sep.addScaledVector(n,best*fa); if(!b.bg) b.sep.addScaledVector(n,-best*fb);
-@@ -1151,7 +1166,7 @@ addEventListener("pointerdown",ev=>{
+@@ -1218,7 +1233,7 @@ addEventListener("pointerdown",ev=>{
    }
  });
  addEventListener("pointermove",ev=>{
 -  mouse.x=ev.clientX; mouse.y=ev.clientY; mouse.type=ev.pointerType; if(ev.pointerType==="mouse"){ mouse.nx=ev.clientX/innerWidth*2-1; mouse.ny=-(ev.clientY/innerHeight*2-1); }
 +  mouse.x=ev.clientX; mouse.y=ev.clientY; mouse.type=ev.pointerType; mouse.moved=true; if(ev.pointerType==="mouse"){ mouse.nx=ev.clientX/innerWidth*2-1; mouse.ny=-(ev.clientY/innerHeight*2-1); }
+   if(drag&&drag.char&&!drag.held&&!pinch&&state==="field"&&Math.hypot(ev.clientX-drag.x,ev.clientY-drag.y)>6){ clearTimeout(drag.timer); grabChar(drag.char,drag); }
+   if(drag&&drag.held){ holdMove(drag,ev.clientX,ev.clientY,ev.timeStamp); return; }
    if(drag&&!pinch){
-     if(!drag.moved && Math.hypot(ev.clientX-drag.x,ev.clientY-drag.y)>5 && state==="field"){ drag.moved=true; document.body.classList.add("grab"); }
-     if(drag.moved && state==="field"){
-@@ -1357,6 +1372,28 @@ function layoutLogo(){
+@@ -1467,6 +1482,28 @@ function layoutLogo(){
    Object.assign(catsEl.style,{right:(50*k-28)+"px",top:top+"px",bottom:bottom+"px",width:(Math.min(mw,W<700?W*.6:340)+28)+"px"});
  }
  addEventListener("resize",layoutLogo); layoutLogo();
@@ -178,10 +179,10 @@ index 51c09fb..c61a29e 100644
  Promise.all([...document.querySelectorAll("#splash img")].map(im=>im.complete?0:new Promise(r=>{im.onload=im.onerror=r;}))).then(()=>{ layoutLogo(); requestAnimationFrame(()=>requestAnimationFrame(()=>document.body.classList.remove("boot"))); });
  
  /* ================= 主迴圈 ================= */
-@@ -1400,18 +1437,50 @@ if(DOF.ok){
+@@ -1531,7 +1568,39 @@ if(DOF.ok){
  }
  function dofSize(){ if(!DOF.ok) return; const v=R1.getDrawingBufferSize(new THREE.Vector2()), pr=R1.getPixelRatio();
-   dofRT.setSize(v.x,v.y); dofQ.uniforms.res.value.copy(v); dofQ.uniforms.k.value=4.2*pr; dofQ.uniforms.maxR.value=3.6*pr; }
+   dofRT.setSize(v.x,v.y); dofQ.uniforms.res.value.copy(v); dofQ.uniforms.k.value=4.2*pr; dofQ.uniforms.maxR.value=3.6*pr; dofQ.uniforms.pr.value=v.x/innerWidth; dofQ.uniforms.css.value.set(innerWidth,innerHeight); }
 +/* ================= 流暢度：依裝置自動調整（2026-12-10 加） =================
 +   1) 自動解析度：看每 1.5 秒的平均幀間隔（去掉最慢的 10%，偶發的一格卡頓不算）。連續兩段都低於約 48fps，主畫面解析度就降一級（每級 0.25 倍；最低 1 倍，本來就是 1 倍的螢幕最低 0.75 倍），
 +      接著量 0.75 秒：沒有變順（例如手機省電模式本來就鎖 30fps）就恢復原狀、不再往下降。一直很順（約 20 秒）會試著調回一級，同一級失敗兩次就不再試。
@@ -216,8 +217,9 @@ index 51c09fb..c61a29e 100644
 +  if(QUAL.back>.5&&!QUAL.dirty&&(QUAL.skip^=1)) return;   /* 被模糊蓋住時：一半解析度、每兩格畫一次 */
 +  QUAL.dirty=false;
    if(!DOF.ok){ R1.render(scene,cam); return; }
-   const tgt=clamp(view.ref||view.maxD||4.4,1.2,(view.maxD||4.4)*1.4);
-   DOF.f+=(tgt-DOF.f)*(1-Math.exp(-dt*3)); dofQ.uniforms.focus.value=DOF.f;
+   let tgt=clamp(view.ref||view.maxD||4.4,1.2,(view.maxD||4.4)*1.4);
+   /* 正在飄過來的書、或畫面中央正在看的那本：焦點跟著它的距離 */
+@@ -1541,11 +1610,11 @@ function renderMain(dt){
    R1.setRenderTarget(dofRT); R1.render(scene,cam); R1.setRenderTarget(null); R1.render(dofScene,dofCam);
  }
  
@@ -231,7 +233,7 @@ index 51c09fb..c61a29e 100644
    for(let i=tweens.length-1;i>=0;i--){ const w=tweens[i]; w.t+=dt*1000; const k=Math.min(1,w.t/w.ms); w.fn(k); if(k>=1){ tweens.splice(i,1); w.res(); } }
    if(MOBILE){ const gx=gyro.on?gyro.x:Math.sin(t*.23)*.35, gy=gyro.on?gyro.y:Math.sin(t*.17+1)*.25;   /* 沒有感測器時改為緩慢自動擺動 */
      mouse.nx+=(gx-mouse.nx)*(1-Math.exp(-dt*5)); mouse.ny+=(gy-mouse.ny)*(1-Math.exp(-dt*5)); }
-@@ -1422,7 +1491,7 @@ function frame(){
+@@ -1556,7 +1625,7 @@ function frame(){
    view.z+=(view.tz-view.z)*(1-Math.exp(-dt*6));
    cam.position.set(view.x+mouse.nx*.25,view.y+mouse.ny*.15,view.z); cam.lookAt(view.x+mouse.nx*.05,view.y+mouse.ny*.03,view.z-10);
    /* 滑過：書本停住 */

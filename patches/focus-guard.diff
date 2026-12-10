@@ -1,16 +1,19 @@
 diff --git a/index.html b/index.html
-index cbf3f37..51c09fb 100644
+index 519c466..85bcd05 100644
 --- a/index.html
 +++ b/index.html
-@@ -386,6 +386,7 @@ function makeChar(type,idx,size){
+@@ -397,6 +397,10 @@ function makeChar(type,idx,size){
  const vA=new V3(), vB=new V3(), vC=new V3(), qA=new THREE.Quaternion(), qZ=new THREE.Quaternion(), ZAX=new V3(0,0,1);
  /* 尺寸：目前大小為最小，最大到 3 倍；偏向小尺寸 */
  const sizeRand=()=>1+Math.pow(Math.random(),1.6)*2;
++/* 網頁版：起始畫面、對焦、書本飄過來的距離較近（書約佔畫面高度 2/3）；手機版維持原本 */
++const DESK_NEAR=!(matchMedia("(pointer:coarse)").matches||innerWidth<700), NEAR_D=2.2;
++let viewTarget=null;   /* 這兩個提前宣告：下一行就要用到（floatBook 會讀） */
 +for(const b of books) floatBook(b,0);   /* 先把書放到定位（第一個畫格之前書都還在原點），角色的起始落點才算得對 */
  ROSTER.forEach((t,i)=>{ const c=makeChar(t,i,sizeRand()); chars.push(c); c.book=books[Math.floor((i+.5)/ROSTER.length*N)]; pickNext(c,true); });
  BG_ROSTER.forEach((t,j)=>{ const i=chars.length, c=makeChar(t,i,1.3+Math.random()*1.7); chars.push(c); c.bg=true;
    c.root.position.set(rand(-22,22),rand(-10,10),rand(-20,-12));
-@@ -398,17 +399,32 @@ function nearCam(b){ if(!CAM_READY) return false; const F=new V3(0,0,-1).applyQu
+@@ -409,17 +413,32 @@ function nearCam(b){ if(!CAM_READY) return false; const F=new V3(0,0,-1).applyQu
    const d=b.obj.position.clone().sub(cam.position), z=d.dot(F); if(z<-1||z>Math.max(3.4,(view.maxD||4)-.3)) return false;
    const hh=Math.tan(THREE.MathUtils.degToRad(cam.fov/2))*Math.max(.3,z)+1.2, hw=hh*cam.aspect+.6;
    return Math.abs(d.dot(R))<hw&&Math.abs(d.dot(U))<hh; }
@@ -47,7 +50,7 @@ index cbf3f37..51c09fb 100644
  }
  function anchorPoint(c,b,out,st=c.state){
    const H=HALF, w=c.r*.9;
-@@ -418,13 +434,15 @@ function anchorPoint(c,b,out,st=c.state){
+@@ -429,13 +448,15 @@ function anchorPoint(c,b,out,st=c.state){
    else { const a=c.orbit, R=1+c.r*1.3; out.set(Math.cos(a)*R,Math.sin(a*1.3)*.5-c.h*.4,Math.sin(a)*(.6+c.r*.6)); }
    return b.obj.localToWorld(out).add(c.sep);
  }
@@ -69,7 +72,16 @@ index cbf3f37..51c09fb 100644
  }
  function driftChar(c,dt){
    /* 背景角色：碰到邊界時緩慢轉向，不瞬移 */
-@@ -462,13 +480,17 @@ function computeAvoid(dt){
+@@ -456,7 +477,7 @@ function spinStep(c,dt){
+   c.inner.rotation.y=c.yaw+c.spinA;
+ }
+ /* 極近景避讓：比「正在看的那本書」更靠近鏡頭、又擋在畫面裡的書與角色，會緩緩往畫面外側讓開 */
+-let viewTarget=null; const camF=new V3(), camR=new V3(), camU=new V3(), avV=new V3(), avT=new V3();
++const camF=new V3(), camR=new V3(), camU=new V3(), avV=new V3(), avT=new V3();
+ function avoidTarget(pos,r,limitZ,out){
+   avV.subVectors(pos,cam.position); const z=avV.dot(camF); out.set(0,0,0);
+   if(z<=-r||z>=limitZ+.6) return out;
+@@ -473,13 +494,17 @@ function computeAvoid(dt){
    /* 正在看的書：鎖定縮放的那本，否則畫面中央最近的那本 */
    /* 正在看的書（縮放鎖定、選單帶到中間、起始畫面那本）；畫面移開後就失效 */
    let T=viewTarget&&!viewTarget.hidden&&!viewTarget.away?viewTarget:null, tz=1e9;
@@ -89,13 +101,15 @@ index cbf3f37..51c09fb 100644
 +      const sp=o.v.length(), mx=fast?3.5:.55; if(sp>mx) o.v.multiplyScalar(mx/sp); o.p.addScaledVector(o.v,h); } };
    for(const b of books){
      if(b.away){ continue; }
-     if(!active||b===T||b.hidden) avT.set(0,0,0); else avoidTarget(b.obj.position.clone().sub(b.avoid),.62,lim,avT);
-@@ -476,12 +498,176 @@ function computeAvoid(dt){
+     if(!active||b===T||b.hidden||b.summon) avT.set(0,0,0); else avoidTarget(b.obj.position.clone().sub(b.avoid),.62,lim,avT);
+@@ -487,9 +512,15 @@ function computeAvoid(dt){
    }
    for(const c of chars){
      if(c.bg||c.showcase) continue;
+-    if(c.state==="held"||c.state==="thrown"){ c.avoid.set(0,0,0); c.avoidV&&c.avoidV.set(0,0,0); continue; }
 -    if(!active) avT.set(0,0,0); else { const p=c.root.position.clone(); p.y+=c.h*.5; avoidTarget(p,c.r,Math.max(lim,1.6),avT); }
 -    c.avoidV=c.avoidV||new V3(); ease2({p:c.avoid,v:c.avoidV});
++    if(c.state==="held"||c.state==="thrown"){ c.avoid.set(0,0,0); c.avoidV&&c.avoidV.set(0,0,0); c.gLock=null; continue; }   /* 被抓住、被丟出去的角色不讓開（也不受對焦保護推動） */
 +    const base=c.root.position.clone().sub(c.avoidA);   /* 用還沒加避讓的位置來算（和書一樣），才會完整讓出，不會只讓一半 */
 +    let hot=false;
 +    if(!active) avT.set(0,0,0); else { const p=base.clone(); p.y+=c.h*.5; avoidTarget(p,c.r,Math.max(lim,1.6),avT);
@@ -105,6 +119,9 @@ index cbf3f37..51c09fb 100644
 +    if(hot) c.gCold=0; else { c.gCold=(c.gCold??9)+dt; if(c.gCold>1) c.gLock=null; }
 +    c.avoidV=c.avoidV||new V3(); ease2({p:c.avoid,v:c.avoidV},c.gCold<1);
    }
+ }
+ /* 鏡頭中央沒有可對焦的書時，等一下後讓最近的一本慢慢飄到鏡頭前 */
+@@ -522,6 +553,164 @@ function summonCheck(dt){
  }
  function applyCharAvoid(){ for(const c of chars){ if(c.bg||c.showcase) continue; c.root.position.add(c.avoid); c.avoidA.copy(c.avoid); } }
  
@@ -236,7 +253,7 @@ index cbf3f37..51c09fb 100644
 +  c.orbit=o0; return bad;
 +}
 +function scanEvict(){
-+  for(const c of chars){ if(c.bg||c.showcase||c.evictCD>0) continue;
++  for(const c of chars){ if(c.bg||c.showcase||c.evictCD>0||c.state==="held"||c.state==="thrown") continue;   /* 使用者抓著或剛丟出去的角色不趕 */
 +    if(c.state==="hop"){ if(c.hop&&(c.hop.to===GUARD.book||hopBad(c))) c.evict=2; }
 +    else if(restBad(c)) c.evict=1; }
 +}
@@ -269,7 +286,7 @@ index cbf3f37..51c09fb 100644
  /* 動畫 12 法則：預備動作、擠壓伸展、弧線、緩入緩出、跟隨與重疊、次要動作、時間（尺寸越大越慢） */
  const smooth=k=>k*k*(3-2*k);
  function updateChar(c,dt,t){
-@@ -489,6 +675,9 @@ function updateChar(c,dt,t){
+@@ -529,6 +718,9 @@ function updateChar(c,dt,t){
    c.root.position.sub(c.avoidA); c.avoidA.set(0,0,0);
    spinStep(c,dt);
    if(c.bg){ driftChar(c,dt); return; }
@@ -279,7 +296,7 @@ index cbf3f37..51c09fb 100644
    c.sep.multiplyScalar(Math.exp(-dt*.25)); if(c.sep.length()>3) c.sep.setLength(3);
    const sp=c.sp;
    c.ph+=dt*sp*(c.state==="push"?5:c.state==="hop"?6:2.2);
-@@ -508,6 +697,7 @@ function updateChar(c,dt,t){
+@@ -563,6 +755,7 @@ function updateChar(c,dt,t){
        /* 空中：拋物線弧線，水平近似等速、垂直自然緩入緩出 */
        const k=Math.min(1,(h.t-h.anti)/h.dur), kx=smooth(k)*.45+k*.55;
        c.root.position.lerpVectors(h.from,vB,kx); c.root.position.y+=4*h.H*k*(1-k);
@@ -287,7 +304,7 @@ index cbf3f37..51c09fb 100644
        qA.copy(h.fromQ).slerp(h.to.obj.quaternion,smooth(k)); c.root.quaternion.copy(qA);
        const vy=1-2*k;                                  /* 上升為正、下降為負 */
        sqT=1+.2*Math.abs(vy)*(k<.12?k/.12:1);           /* 起跳、落下時拉長，最高點恢復 */
-@@ -542,7 +732,7 @@ function updateChar(c,dt,t){
+@@ -597,7 +790,7 @@ function updateChar(c,dt,t){
      if(c.state==="perch"){ sqT=1+Math.sin(c.ph*1.2)*.03; leanT=Math.sin(c.ph*.7)*.07; c.flip=Math.sin(c.ph*.13)>0?1:-1; }
      if(c.state==="cling"){ leanT=Math.sin(c.ph*.9)*.16; }
      if(c.state==="float"){ leanT=Math.sin(c.ph*.6)*.16; sqT=1+Math.sin(c.ph*.9)*.025; c.flip=-Math.sin(c.orbit)>0?1:-1; }
@@ -296,7 +313,16 @@ index cbf3f37..51c09fb 100644
    }
    /* 跟隨動作：依移動加速度讓身體慢半拍地傾斜、伸縮 */
    if(c.prev&&dt>0){ vC.subVectors(c.root.position,c.prev).divideScalar(dt); c.accS.lerp(vC.clone().sub(c.vel).divideScalar(dt),1-Math.exp(-dt*6)); c.vel.copy(vC); }
-@@ -899,7 +1089,9 @@ function startView(smooth){
+@@ -937,8 +1130,6 @@ function centerOnBook(cat){
+ 
+ /* ================= 攝影機控制：滾輪縮放、拖曳平移 ================= */
+ const view={x:0,y:0,z:9, tx:0,ty:0,tz:9, vx:0,vy:0, ref:9};
+-/* 網頁版：起始畫面、對焦、書本飄過來的距離較近（書約佔畫面高度 2/3）；手機版維持原本 */
+-const DESK_NEAR=!(matchMedia("(pointer:coarse)").matches||innerWidth<700), NEAR_D=2.2;
+ const focusD=()=>DESK_NEAR?NEAR_D:(view.maxD||4.4);
+ const WIDE_REF=()=>DESK_NEAR?4.4:Math.max(4.4,view.maxD||4.4);   /* 最廣的縮放程度 */
+ /* 起始畫面：隨機挑一個中景視角（前方不能太近、視野內要有一定數量的書） */
+@@ -962,7 +1153,9 @@ function startView(smooth){
  startView(false);
  /* 一開始：先把鏡頭放到起始位置，再把角色放到不在近景的書上，避讓量直接到位（不從畫面前方滑過） */
  cam.position.set(view.x,view.y,view.z); cam.lookAt(view.x,view.y,view.z-10); cam.updateMatrixWorld(); CAM_READY=true;
@@ -307,3 +333,12 @@ index cbf3f37..51c09fb 100644
  { camF.set(0,0,-1).applyQuaternion(cam.quaternion); camR.set(1,0,0).applyQuaternion(cam.quaternion); camU.set(0,1,0).applyQuaternion(cam.quaternion);
    const tz=viewTarget?viewTarget.base.clone().sub(cam.position).dot(camF):4, lim=Math.max(1.1,tz-.45);
    for(const b of books){ if(b===viewTarget) continue; b.avoid=b.avoid||new V3(); avoidTarget(b.base,.62,lim,b.avoid); }
+@@ -1062,7 +1255,7 @@ addEventListener("keydown",ev=>{ if(state==="focus"&&(ev.key==="ArrowLeft"||ev.k
+ function pointerAt(x,y,z,out){ setNdc(x,y); ray.setFromCamera(ndc,cam); const dz=ray.ray.direction.dot(camF); return out.copy(ray.ray.origin).addScaledVector(ray.ray.direction,z/Math.max(.05,dz)); }
+ function grabChar(c,d){
+   camF.set(0,0,-1).applyQuaternion(cam.quaternion); camR.set(1,0,0).applyQuaternion(cam.quaternion);
+-  c.root.position.sub(c.avoidA); c.avoidA.set(0,0,0); c.avoid.set(0,0,0);
++  c.avoidA.set(0,0,0); c.avoid.set(0,0,0); c.avoidV&&c.avoidV.set(0,0,0); if(c.prev) c.prev.copy(c.root.position);   /* 抓住時留在畫面上看到的位置（讓開的量不倒回去，否則角色會跳開、和游標錯位） */
+   const z=Math.max(1.2,c.root.position.clone().sub(cam.position).dot(camF));
+   d.held=c; d.hz=z; d.off=c.root.position.clone().sub(pointerAt(d.lx,d.ly,z,new V3())); d.hist=[];
+   c.state="held"; c.hop=null; c.book=null; c.holdTgt=c.root.position.clone(); c.sep.set(0,0,0);

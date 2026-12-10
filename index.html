@@ -28,6 +28,7 @@ html,body{height:100%;overflow:hidden;background:#5a5a5a;touch-action:none;font-
 #bg .b3{width:55vmax;height:55vmax;left:20vmax;bottom:-35vmax;background:radial-gradient(closest-side,#353535,rgba(53,53,53,0));animation:d3 14s ease-in-out infinite alternate}
 #bg .b4{width:40vmax;height:40vmax;left:35vmax;top:-12vmax;background:radial-gradient(closest-side,#e2e2e2,rgba(226,226,226,0));opacity:.55;animation:d4 24s ease-in-out infinite alternate}
 #bg::after{content:"";position:absolute;inset:0;background:radial-gradient(120% 90% at 50% 50%,rgba(0,0,0,0) 45%,rgba(0,0,0,.35))}
+#bg .grain{position:absolute;inset:0;z-index:2;pointer-events:none;background-size:192px 192px;opacity:.045;mix-blend-mode:overlay;image-rendering:pixelated}
 @keyframes d1{50%{transform:translate(38vmax,8vmax) scale(1.2)}to{transform:translate(10vmax,30vmax) scale(.9)}}
 @keyframes d2{50%{transform:translate(-30vmax,22vmax) scale(.8)}to{transform:translate(-45vmax,-10vmax) scale(1.15)}}
 @keyframes d3{50%{transform:translate(-25vmax,-30vmax) scale(1.3)}to{transform:translate(15vmax,-12vmax) scale(1)}}
@@ -92,7 +93,7 @@ body.focus #cats *{pointer-events:none!important}
 /* 手機版：平時只留「獎項」入口，點開為全螢幕霧面選單 */
 #menuBtn{display:none}
 body.mob #menuBtn{display:flex;align-items:center;gap:8px;position:fixed;z-index:31;background:none;border:0;padding:10px 4px 10px 14px;color:#fff;font:500 14px/1 "Noto Sans TC","PingFang TC",sans-serif;letter-spacing:.24em;margin-right:-.24em;text-shadow:0 1px 8px rgba(0,0,0,.4);-webkit-tap-highlight-color:transparent;transition:opacity .6s ease}
-@media (pointer:fine) and (min-width:700px){ body.mob #menuBtn{font-size:15px} body.mob #menuBtn:hover{text-shadow:0 0 6px rgba(255,255,255,.9),0 0 14px rgba(255,255,255,.5)} body.mob #cats .cat:hover,body.mob #cats .win:hover{transform:scale(1.06)} body.mob #cats .cat,body.mob #cats .back{font-size:22px;padding:12px 6px} body.mob #cats .win{font-size:16px;padding:8px 6px} body.mob #cats .x{right:28px;top:22px} }
+@media (pointer:fine) and (min-width:700px){ body.mob #menuBtn{font-size:23px;gap:12px} body.mob #menuBtn i{width:22px;height:12px;border-width:2px} body.mob #menuBtn i::after{top:3px;border-top-width:2px} body.mob #menuBtn:hover{text-shadow:0 0 6px rgba(255,255,255,.9),0 0 14px rgba(255,255,255,.5)} body.mob #cats .cat:hover,body.mob #cats .win:hover{transform:scale(1.06)} body.mob #cats .cat,body.mob #cats .back{font-size:22px;padding:12px 6px} body.mob #cats .win{font-size:19px;line-height:1.6;padding:12px 6px} body.mob #cats .x{right:28px;top:22px} }
 body.mob #menuBtn i{display:block;width:16px;height:9px;border-top:1.5px solid #fff;border-bottom:1.5px solid #fff;position:relative;filter:drop-shadow(0 1px 4px rgba(0,0,0,.35))}
 body.mob #menuBtn i::after{content:"";position:absolute;left:0;right:0;top:3.25px;border-top:1.5px solid #fff}
 body.mob.focus #menuBtn,body.mob.menu #menuBtn{opacity:0;pointer-events:none}
@@ -120,7 +121,11 @@ body.pointer{cursor:pointer}
 </style>
 </head>
 <body class="splash boot">
-<div id="bg"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
+<div id="bg"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i><div class="grain"></div></div>
+<script>/* 背景抖色雜訊：大片灰階漸層在 8 位元色彩下會出現一階一階的色帶，疊一層極淡的雜訊把色階交界打散 */
+(()=>{ const c=document.createElement("canvas"); c.width=c.height=192; const g=c.getContext("2d"), d=g.createImageData(192,192);
+  for(let i=0;i<d.data.length;i+=4){ const v=(Math.random()+Math.random())*127.5; d.data[i]=d.data[i+1]=d.data[i+2]=v; d.data[i+3]=255; }
+  g.putImageData(d,0,0); document.querySelector("#bg .grain").style.backgroundImage=`url(${c.toDataURL()})`; })();</script>
 <canvas id="main"></canvas>
 <canvas id="focus"></canvas>
 <div id="tip"></div>
@@ -162,7 +167,7 @@ const N=DATA.length, pad=n=>String(n).padStart(3,"0");
 /* ================= 載入 ================= */
 const FONT='"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif';
 const [CHARS, ACR, C3M, C3B] = await Promise.all([fetch("assets/chars.json").then(r=>r.json()), fetch("assets/acrylic.json").then(r=>r.json()),
-  fetch("assets/chars_v2.json").then(r=>r.json()).then(j=>{ const bin=atob(j.b64), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return [j.meta,u.buffer]; })]).then(([a,b,[m,buf]])=>[a,b,m,buf]);
+  fetch("assets/chars_v3.json").then(r=>r.json()).then(j=>{ const bin=atob(j.b64), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return [j.meta,u.buffer]; })]).then(([a,b,[m,buf]])=>[a,b,m,buf]);
 const CHAR_IMG=await Promise.all([1,2,3,4].map(i=>new Promise(r=>{ const im=new Image(); im.onload=()=>r(im); im.onerror=()=>r(im); im.src=`assets/char${i}.png`; })));
 try{ await Promise.all(["300","400","500","700","900"].map(w=>document.fonts.load(`${w} 40px "Noto Sans TC"`,"2026年度設計BEST")).concat([document.fonts.load(`200 40px "Mulish"`,"Shopping Design")])); }catch(e){}
 const texLoader=new THREE.TextureLoader();
@@ -253,6 +258,7 @@ function buildTrophy(e){
 
 /* 書盒散佈：大空間中的不規則分布 */
 const books=[];
+const COVER_Q=[];   /* 載入好的專屬封面，排隊在背景先上傳（見 coverPump） */
 {
   const pts=[]; let guard=0;
   while(pts.length<N && guard++<20000){
@@ -270,17 +276,21 @@ const books=[];
     scene.add(b.obj); books.push(b);
   });
   /* 個別書本專屬封面（白色部分＝封面底色） */
-  const CUSTOM_COVERS=[1,4,5,6,7,9,10,11,12,14,15,16,18];
+  const CUSTOM_COVERS=Array.from({length:100},(_,i)=>i+1);
   CUSTOM_COVERS.forEach(no=>{ const b=books[no-1]; if(!b) return; const id=String(no).padStart(3,"0");
     b.e.coverChar=`covers/${id}c.png`;
-    loadTex(`assets/covers/${id}.jpg`).then(t=>{ if(t) b.front.material=faithful(t); }); });
+    loadTex(`assets/covers/${id}.jpg`).then(t=>{ if(t){ b.front.material=faithful(t); t.userData.coverBook=b; COVER_Q.push(t); } }); });
   books.forEach(b=>{ b.home=b.base.clone(); b.target=b.base.clone(); b.vis=1; b.hidden=false; });
   books.forEach(b=>{ b.near=books.filter(o=>o!==b).sort((p,q)=>p.base.distanceTo(b.base)-q.base.distanceTo(b.base)).slice(0,6); });
 }
 const qTmp=new THREE.Quaternion(), eTmp=new THREE.Euler();
 function floatBook(b,dt){
   b.tacc+=dt*(1-b.freeze); const t=b.tacc, p=b.ph;
-  b.base.lerp(b.target,1-Math.exp(-dt*1.6));
+  if(b.summon){ /* 被喚來的書：很慢、緩入緩出地飄到鏡頭前 */
+    const d=b.target.clone().sub(b.base), L=d.length();
+    b.sv=Math.min((b.sv||0)+dt*.3, .65, Math.max(.08,L*.45));
+    if(L<.02){ b.summon=false; b.sv=0; viewTarget=b; } else b.base.addScaledVector(d,Math.min(1,b.sv*dt/L));
+  } else b.base.lerp(b.target,1-Math.exp(-dt*1.6));
   b.vis+=((b.hidden?0:1)-b.vis)*(1-Math.exp(-dt*5)); b.obj.visible=b.vis>.01;
   /* 彈簧：角色互動造成的位移 */
   /* 書的緩衝：輕微欠阻尼的彈簧（會微微回彈再停住），站在上面的角色會讓書略為下沉 */
@@ -291,7 +301,9 @@ function floatBook(b,dt){
     b.spinV+=(-KR*b.spin-CR*b.spinV)*h; b.spin+=b.spinV*h;
     b.tiltV+=(-KR*b.tilt-CR*b.tiltV)*h; b.tilt+=b.tiltV*h;
   }
-  b.obj.position.set(b.base.x+Math.sin(t*.42+p[0])*.2, b.base.y+Math.sin(t*.37+p[1])*.24, b.base.z+Math.sin(t*.3+p[2])*.16).add(b.kick).add(b.avoid);
+  /* 網頁版近距離對焦的那本：漂浮幅度縮小，不會飄出畫面 */
+  b.fa=(b.fa??1)+(((DESK_NEAR&&b===viewTarget)?.35:1)-(b.fa??1))*(1-Math.exp(-dt*1.5)); const fa=b.fa;
+  b.obj.position.set(b.base.x+Math.sin(t*.42+p[0])*.2*fa, b.base.y+Math.sin(t*.37+p[1])*.24*fa, b.base.z+Math.sin(t*.3+p[2])*.16*fa).add(b.kick).add(b.avoid);
   eTmp.set(b.rot.x+Math.sin(t*.3+p[3])*.12, b.rot.y+Math.sin(t*.24+p[0])*.2+b.spin, b.rot.z+Math.sin(t*.33+p[1])*.09+b.tilt);
   b.obj.quaternion.setFromEuler(eTmp);
   const s=(1+b.hov*.06)*b.vis; b.obj.scale.setScalar(Math.max(.0001,s));
@@ -342,15 +354,15 @@ function charGeos(type){
   const spotGeo=sp.length?mergeGeometries(sp.map(g=>g.index?g.toNonIndexed():g)):null;
   return charGeoCache[type]={body,spotGeo,depth:zf};
 }
-const CHAR_DEF={ owl:{h:1.3,face:-1}, beast:{h:1.3,face:-1}, cone:{h:1.3,face:0}, spike1:{h:1.3,face:0}, spike2:{h:1.3,face:0}, spike3:{h:1.3,face:0} };
-const ROSTER=["owl","beast","cone","spike3","spike1","owl","beast","cone","spike2","spike3","owl","beast"];
+const CHAR_DEF={ c007:{h:1.3,face:0}, c018:{h:1.3,face:-1}, c020:{h:1.2,face:0}, c024:{h:1.3,face:0}, c039:{h:1.3,face:-1}, c072:{h:1.3,face:1}, c073:{h:1.3,face:1} };
+const ROSTER=["c018","c024","c039","c007","c073","c020","c072","c018","c024","c039","c073","c072"];
 /* 背景漂浮（不與書互動，在書群後方緩慢翻轉） */
-const BG_ROSTER=["owl","cone","spike1","beast","spike3","owl","spike2","cone"];
+const BG_ROSTER=["c020","c073","c007","c039","c024","c072","c018","c020"];
 const chars=[];
 /* 圓潤充氣造型的 3D 角色（由獎盃剪影膨脹建模），綠點內嵌發光 */
 
-/* 角色模型：來自 SDA_Characters_01-04.blend（細分後匯出），材質依檔案中的 black / green / white */
-const C3KEY={owl:"owl",beast:"beast",cone:"cone",spike1:"sp0",spike2:"sp1",spike3:"sp2"};
+/* 角色模型：來自 SDA_Characters_007-073.blend（細分後匯出），材質依檔案中的 black / green / white */
+const C3KEY={c007:"c007",c018:"c018",c020:"c020",c024:"c024",c039:"c039",c072:"c072",c073:"c073"};
 const char3dCache={};
 function char3d(type){
   if(char3dCache[type]) return char3dCache[type];
@@ -390,6 +402,9 @@ function makeChar(type,idx,size){
 const vA=new V3(), vB=new V3(), vC=new V3(), qA=new THREE.Quaternion(), qZ=new THREE.Quaternion(), ZAX=new V3(0,0,1);
 /* 尺寸：目前大小為最小，最大到 3 倍；偏向小尺寸 */
 const sizeRand=()=>1+Math.pow(Math.random(),1.6)*2;
+/* 網頁版：起始畫面、對焦、書本飄過來的距離較近（書約佔畫面高度 2/3）；手機版維持原本 */
+const DESK_NEAR=!(matchMedia("(pointer:coarse)").matches||innerWidth<700), NEAR_D=2.2;
+let viewTarget=null;   /* 這兩個提前宣告：下一行就要用到（floatBook 會讀） */
 for(const b of books) floatBook(b,0);   /* 先把書放到定位（第一個畫格之前書都還在原點），角色的起始落點才算得對 */
 ROSTER.forEach((t,i)=>{ const c=makeChar(t,i,sizeRand()); chars.push(c); c.book=books[Math.floor((i+.5)/ROSTER.length*N)]; pickNext(c,true); });
 BG_ROSTER.forEach((t,j)=>{ const i=chars.length, c=makeChar(t,i,1.3+Math.random()*1.7); chars.push(c); c.bg=true;
@@ -467,7 +482,7 @@ function spinStep(c,dt){
   c.inner.rotation.y=c.yaw+c.spinA;
 }
 /* 極近景避讓：比「正在看的那本書」更靠近鏡頭、又擋在畫面裡的書與角色，會緩緩往畫面外側讓開 */
-let viewTarget=null; const camF=new V3(), camR=new V3(), camU=new V3(), avV=new V3(), avT=new V3(), avP=new V3(), avB=new V3(), avQ=new V3();
+const camF=new V3(), camR=new V3(), camU=new V3(), avV=new V3(), avT=new V3(), avP=new V3(), avB=new V3(), avQ=new V3();
 function avoidTarget(pos,r,limitZ,out){
   avV.subVectors(pos,cam.position); const z=avV.dot(camF); out.set(0,0,0);
   if(z<=-r||z>=limitZ+.6) return out;
@@ -497,11 +512,12 @@ function computeAvoid(dt){
       const sp=v.length(), mx=fast?3.5:.55; if(sp>mx) v.multiplyScalar(mx/sp); p.addScaledVector(v,h); } };
   for(const b of books){
     if(b.away){ continue; }
-    if(!active||b===T||b.hidden) avT.set(0,0,0); else avoidTarget(avP.copy(b.obj.position).sub(b.avoid),.62,lim,avT);
+    if(!active||b===T||b.hidden||b.summon) avT.set(0,0,0); else avoidTarget(avP.copy(b.obj.position).sub(b.avoid),.62,lim,avT);
     b.avoidV=b.avoidV||new V3(); ease2(b.avoid,b.avoidV);
   }
   for(const c of chars){
     if(c.bg||c.showcase) continue;
+    if(c.state==="held"||c.state==="thrown"){ c.avoid.set(0,0,0); c.avoidV&&c.avoidV.set(0,0,0); c.gLock=null; continue; }   /* 被抓住、被丟出去的角色不讓開（也不受對焦保護推動） */
     const base=avB.copy(c.root.position).sub(c.avoidA);   /* 用還沒加避讓的位置來算（和書一樣），才會完整讓出，不會只讓一半 */
     let hot=false;
     if(!active) avT.set(0,0,0); else { const p=avQ.copy(base); p.y+=c.h*.5; avoidTarget(p,c.r,Math.max(lim,1.6),avT);
@@ -511,6 +527,34 @@ function computeAvoid(dt){
     if(hot) c.gCold=0; else { c.gCold=(c.gCold??9)+dt; if(c.gCold>1) c.gLock=null; }
     c.avoidV=c.avoidV||new V3(); ease2(c.avoid,c.avoidV,c.gCold<1);
   }
+}
+/* 鏡頭中央沒有可對焦的書時，等一下後讓最近的一本慢慢飄到鏡頭前 */
+let summonT=0, summoned=null;
+function summonCheck(dt){
+  if(state!=="field"||window.__noSummon){ summonT=0; return; }
+  const moving=Math.abs(view.tx-view.x)+Math.abs(view.ty-view.y)+Math.abs(view.tz-view.z)>.04||Math.hypot(view.vx||0,view.vy||0)>.02;
+  const D=DESK_NEAR?clamp(view.ref||NEAR_D,1.6,WIDE_REF()):clamp(view.maxD||4.4,3.4,5), P=cam.position.clone().addScaledVector(camF,D);
+  if(summoned&&summoned.summon){
+    if(summoned.hidden||summoned.away||summoned.target.distanceTo(P)>9){ summoned.summon=false; summoned.target.copy(summoned.base); summoned=null; }
+    else summoned.target.copy(P);
+    /* 飄過來的路徑上，其他書慢慢讓開，避免穿模 */
+    const sp=summoned.obj.position;
+    for(const o of books){ if(o===summoned||o.away||o.hidden) continue;
+      avV.subVectors(o.obj.position,sp); const L=avV.length(), MIN=1.25; if(L>=MIN) continue;
+      if(L<1e-3) avV.set(1,0,0); else avV.divideScalar(L);
+      avV.addScaledVector(camF,-avV.dot(camF)*.5).normalize();   /* 偏向往畫面側邊讓 */
+      o.target.copy(o.base).addScaledVector(avV,(MIN-L)*1.5); }
+    summonT=0; return;
+  }
+  let has=false;
+  for(const b of books){ if(b.away||b.hidden) continue; avV.subVectors(b.obj.position,cam.position); const z=avV.dot(camF);
+    if(z<(DESK_NEAR?1:1.4)||z>D*1.6) continue; if(Math.abs(avV.dot(camR))<z*.2&&Math.abs(avV.dot(camU))<z*.22){ has=true; break; } }
+  if(has||moving){ summonT=0; return; }
+  summonT+=dt; if(summonT<.8) return; summonT=0;
+  let best=null, bd=1e9;
+  for(const b of books){ if(b.away||b.hidden||b.summon) continue; const d=b.base.distanceTo(P); if(d<bd){ bd=d; best=b; } }
+  if(!best) return;
+  best.summon=true; best.sv=0; best.target.copy(P); summoned=best;
 }
 function applyCharAvoid(){ for(const c of chars){ if(c.bg||c.showcase) continue; c.root.position.add(c.avoid); c.avoidA.copy(c.avoid); } }
 
@@ -644,7 +688,7 @@ function restBad(c){   /* 停在書上的角色：所在位置（漂浮的看整
   c.orbit=o0; return bad;
 }
 function scanEvict(){
-  for(const c of chars){ if(c.bg||c.showcase||c.evictCD>0) continue;
+  for(const c of chars){ if(c.bg||c.showcase||c.evictCD>0||c.state==="held"||c.state==="thrown") continue;   /* 使用者抓著或剛丟出去的角色不趕 */
     if(c.state==="hop"){ if(c.hop&&(c.hop.to===GUARD.book||hopBad(c))) c.evict=2; }
     else if(restBad(c)) c.evict=1; }
 }
@@ -688,9 +732,24 @@ function updateChar(c,dt,t){
   const sp=c.sp;
   c.ph+=dt*sp*(c.state==="push"?5:c.state==="hop"?6:2.2);
   const b=c.book;
-  if(c.state!=="hop" && (!b||b.away||b.hidden)){ pickNext(c); }
+  const grabbed=c.state==="held"||c.state==="thrown";
+  if(c.state!=="hop" && !grabbed && (!b||b.away||b.hidden)){ pickNext(c); }
   let sqT=1, leanT=0, follow=true;
-  if(c.state==="hop"){
+  if(c.state==="held"){
+    /* 被抓住：跟著指標走，身體被拉長、微微晃動 */
+    c.root.position.lerp(c.holdTgt,1-Math.exp(-dt*16));
+    c.root.quaternion.slerp(cam.quaternion,1-Math.exp(-dt*5));
+    sqT=1.14; leanT=clamp(-c.vel.dot(camR)*.06,-.5,.5)+Math.sin(t*10)*.06; follow=false;
+    c.flip=c.vel.dot(camR)>.2?1:c.vel.dot(camR)<-.2?-1:c.flip;
+  }else if(c.state==="thrown"){
+    /* 丟出去：帶著速度飛行、翻滾，慢慢減速後再跳回最近的書 */
+    c.ttime+=dt; c.tv.multiplyScalar(Math.exp(-dt*.85)); c.tv.y-=dt*.3;
+    c.root.position.addScaledVector(c.tv,dt);
+    const spd=c.tv.length();
+    if(c.tumble>1e-3){ qZ.setFromAxisAngle(c.taxis,c.tumble*dt); c.root.quaternion.premultiply(qZ); c.tumble*=Math.exp(-dt*1.1); }
+    sqT=1+clamp(spd*.035,0,.22); leanT=0; follow=false;
+    if((spd<.45&&c.ttime>.5)||c.ttime>4.5||c.root.position.distanceTo(cam.position)>30){ c.state="float"; c.book=null; c.tumble=0; pickNext(c); }
+  }else if(c.state==="hop"){
     const h=c.hop; h.t+=dt;
     if(h.to.away||h.to.hidden){ c.state="float"; c.book=null; pickNext(c); return; }
     anchorPoint(c,h.to,vB,h.st);
@@ -757,7 +816,7 @@ const BOXH=new V3(.3575,.5,.1095), invB=new THREE.Matrix4(), cL=new V3(), cQ=new
 function collideBooks(){
   for(const b of books){ b._inv=null; }
   for(const c of chars){
-    if(c.bg||c.showcase) continue;
+    if(c.bg||c.showcase||c.state==="held") continue;
     upV.set(0,1,0).applyQuaternion(c.root.quaternion);
     const n=Math.max(1,Math.min(5,Math.ceil((c.h-2*c.rc)/c.rc)+1));
     for(let k=0;k<n;k++){
@@ -781,7 +840,11 @@ function collideBooks(){
         if(d<1e-5){ pushV.copy(upV); d=1e-5; }
         const pen=inside?(c.rc+d):(c.rc-d); pushV.normalize().multiplyScalar(pen); collideBooks.max=Math.max(collideBooks.max||0,pen);
         c.root.position.add(pushV); sC.add(pushV);
-        c.sep.add(pushV);
+        if(c.state==="thrown"){ /* 撞到書：反彈並把書撞開 */
+          const n=pushV.clone().divideScalar(pen||1), vn=c.tv.dot(n);
+          if(vn<0){ c.tv.addScaledVector(n,-1.45*vn); const m=Math.min(2.2,.6+c.size*.5);
+            b.kickV.addScaledVector(n,vn*.3*m); b.spinV+=(Math.random()-.5)*Math.min(3,-vn)*.5*m; b.tiltV+=(Math.random()-.5)*Math.min(3,-vn)*.4*m; } }
+        else c.sep.add(pushV);
         if(c.hop) c.hop.from.addScaledVector(pushV,.5);
       }
     }
@@ -1060,7 +1123,7 @@ addEventListener("pointermove",ev=>{ if(!menuDim||ev.pointerType!=="mouse") retu
 /* 鏡頭飛到指定的書前方，比例與起始畫面相仿 */
 function flyToBook(b){
   if(state!=="field") return;
-  const D=view.maxD||4; view.glide=false; view.vx=view.vy=0;
+  const D=focusD(); view.glide=false; view.vx=view.vy=0;
   view.tx=b.base.x; view.ty=b.base.y; view.tz=b.base.z+D; view.ref=D;
   view.zCap=Math.max(view.zCap??view.tz,view.tz); clampView(); zoomLock=null; viewTarget=b; lastCentered=b;
 }
@@ -1070,7 +1133,7 @@ let lastCentered=null;
 function centerOnBook(cat){
   const vis=books.filter(b=>!b.hidden&&!b.away); if(!vis.length) return;
   let pool=cat?vis.filter(b=>b.e.cat===cat):vis; if(pool.length>1) pool=pool.filter(b=>b!==lastCentered);
-  const D=view.maxD||4; let best=null, bestScore=-1e9;
+  const D=focusD(); let best=null, bestScore=-1e9;
   for(const b of pool.slice().sort(()=>Math.random()-.5).slice(0,24)){
     const p=b.target.clone().add(new V3(0,0,D)); let score=Math.random()*.5;
     for(const o of vis){ if(o===b) continue; const d=o.target.clone().sub(p);
@@ -1085,6 +1148,8 @@ function centerOnBook(cat){
 
 /* ================= 攝影機控制：滾輪縮放、拖曳平移 ================= */
 const view={x:0,y:0,z:9, tx:0,ty:0,tz:9, vx:0,vy:0, ref:9};
+const focusD=()=>DESK_NEAR?NEAR_D:(view.maxD||4.4);
+const WIDE_REF=()=>DESK_NEAR?4.4:Math.max(4.4,view.maxD||4.4);   /* 最廣的縮放程度 */
 /* 起始畫面：隨機挑一個中景視角（前方不能太近、視野內要有一定數量的書） */
 function startView(smooth){
   /* 起始畫面：畫面中間附近有一本書漂浮，前方沒有遮擋 */
@@ -1092,14 +1157,14 @@ function startView(smooth){
   const C=new V3(0,0,-2.5), central=fb.slice().sort((a,b)=>a.base.distanceTo(C)-b.base.distanceTo(C)).slice(0,12);   /* 只從空間中央附近的書挑 */
   for(let k=0;k<200&&!pick;k++){
     const b=central[Math.floor(Math.random()*central.length)];
-    const p=b.base.clone().add(new V3(rand(-.35,.35),rand(-.2,.25),rand(3.6,4.4)));
+    const p=b.base.clone().add(DESK_NEAR?new V3(rand(-.12,.12),rand(-.08,.08),NEAR_D):new V3(rand(-.35,.35),rand(-.2,.25),rand(3.6,4.4)));
     if(p.z>7) continue;
     let ok=true; for(const o of fb){ if(o===b) continue; const d=o.base.clone().sub(p); if(d.length()<2.4||(d.z<0&&-d.z<4.6&&Math.hypot(d.x,d.y)<1.3)){ ok=false; break; } }
-    if(ok){ pick=p; view.maxD=p.distanceTo(b.base); viewTarget=b; }
+    if(ok){ pick=p; view.maxD=DESK_NEAR?4.2:p.distanceTo(b.base); viewTarget=b; }
   }
   if(!pick){ pick=new V3(0,0,6); view.maxD=4.4; }
-  view.zCap=pick.z;
-  view.tx=pick.x; view.ty=pick.y; view.tz=pick.z; view.ref=4;
+  view.zCap=pick.z+(DESK_NEAR?1.8:0);
+  view.tx=pick.x; view.ty=pick.y; view.tz=pick.z; view.ref=DESK_NEAR?NEAR_D:4;
   if(!smooth){ view.x=pick.x; view.y=pick.y; view.z=pick.z; }
   view.vx=view.vy=0; view.glide=false;
 }
@@ -1129,18 +1194,16 @@ function zoomAt(x,y,dy){
   if(hb){ dir=hb.obj.position.clone().sub(camP); dist=dir.length(); dir.normalize(); }
   else { setNdc(x,y); ray.setFromCamera(ndc,cam); dir=ray.ray.direction.clone(); dist=Math.max(3,view.ref); }
   let step=dist*(1-Math.exp(-dy*.0012));   /* >0 = 拉遠 */
+  if(step>0){
+    /* 拉遠：不管前方有沒有書，都直接往後退；縮放程度（view.ref）最大到 WIDE_REF，到上限就停 */
+    const room=Math.max(0,WIDE_REF()-view.ref); step=Math.min(step*.8,room); if(step<=0) return;
+    view.tz+=step; view.zCap=Math.max(view.zCap??view.tz,view.tz); view.ref+=step; zoomLock=null; clampView(); return;
+  }
   if(hb && dist+step<1.45) step=1.45-dist;
   if(hb&&step<0) viewTarget=hb;
-  /* 拉遠上限：跟起始畫面一樣遠（以前方最近的書為準），到上限就停、不再橫移 */
-  if(step>0){
-    let ref=hb, rd=dist;
-    if(!ref){ rd=1e9; for(const b of books){ if(b.away||b.hidden) continue; const d=b.obj.position.clone().sub(camP); if(d.z<0&&Math.hypot(d.x,d.y)<-d.z*.6){ const l=d.length(); if(l<rd){ rd=l; ref=b; } } } }
-    if(ref) step=Math.min(step,Math.max(0,view.maxD-rd));
-    if(dir.z<0) step=Math.min(step,Math.max(0,(view.zCap-view.tz)/(-dir.z)));
-  }
   view.tx-=dir.x*step; view.ty-=dir.y*step; view.tz-=dir.z*step;
   if(hb&&step<0){ const f=clamp(-step/dist*1.6,0,1); view.tx+=(hb.obj.position.x-view.tx)*f; view.ty+=(hb.obj.position.y-view.ty)*f; }
-  view.ref=clamp(dist+step,1.5,30); clampView();
+  view.ref=hb?clamp(dist+step,1.5,30):clamp(view.ref+step,1.5,30); clampView();
 }
 addEventListener("wheel",ev=>{
   if(ev.target.closest&&ev.target.closest("#cats")) return; ev.preventDefault(); if(state==="field") dimMenu(true); if(state==="splash") leaveSplash(); if(state!=="field") { if(state==="focus"||state==="open") goBack(); return; }
@@ -1160,6 +1223,12 @@ addEventListener("pointerdown",ev=>{
   if(ev.button!==0||pinch||touches.size>1) return; if(ev.target.closest&&ev.target.closest("#cats")) return;
   drag={x:ev.clientX,y:ev.clientY,t:performance.now(),moved:false,lx:ev.clientX,ly:ev.clientY}; view.glide=false; view.vx=view.vy=0;
   if(state==="field") dimMenu(true);
+  const pc=state==="field"?pickCharLoose(ev.clientX,ev.clientY):null;
+  if(!pc&&state==="field"&&ev.pointerType!=="mouse"){ const pb=pickBook(ev.clientX,ev.clientY); if(pb){ const d0=drag; r2CoverPrep(pb,()=>d0.moved||!!pinch); } }   /* 手指按下書：可能要點開，先準備特寫封面（變成拖曳或縮放就取消） */
+  if(pc){ /* 按住角色（短暫停留或一拖動）→ 抓住 */
+    const d0=drag; d0.char=pc;
+    drag.timer=setTimeout(()=>{ if(drag===d0&&!d0.held&&state==="field"&&!pinch) grabChar(pc,d0); },200);
+  } else
   drag.timer=setTimeout(()=>{ if(drag&&state==="field"&&!pinch){ drag.moved=true; document.body.classList.add("grab"); } },220);
   /* 空白處長按 5 秒不動 → 回到起始畫面 */
   if(state==="field" && !pickChar(ev.clientX,ev.clientY) && !pickBook(ev.clientX,ev.clientY)){
@@ -1169,8 +1238,10 @@ addEventListener("pointerdown",ev=>{
 });
 addEventListener("pointermove",ev=>{
   mouse.x=ev.clientX; mouse.y=ev.clientY; mouse.type=ev.pointerType; mouse.moved=true; if(ev.pointerType==="mouse"){ mouse.nx=ev.clientX/innerWidth*2-1; mouse.ny=-(ev.clientY/innerHeight*2-1); }
+  if(drag&&drag.char&&!drag.held&&!pinch&&state==="field"&&Math.hypot(ev.clientX-drag.x,ev.clientY-drag.y)>6){ clearTimeout(drag.timer); grabChar(drag.char,drag); }
+  if(drag&&drag.held){ holdMove(drag,ev.clientX,ev.clientY,ev.timeStamp); return; }
   if(drag&&!pinch){
-    if(!drag.moved && Math.hypot(ev.clientX-drag.x,ev.clientY-drag.y)>5 && state==="field"){ drag.moved=true; document.body.classList.add("grab"); }
+    if(!drag.moved && Math.hypot(ev.clientX-drag.x,ev.clientY-drag.y)>(drag.char?9:5) && state==="field"){ drag.moved=true; document.body.classList.add("grab"); }
     if(drag.moved && state==="field"){
       const k=2*halfH(Math.max(1.5,view.ref))/innerHeight, dx=(ev.clientX-drag.lx)*k, dy=(ev.clientY-drag.ly)*k;
       view.tx-=dx; view.ty+=dy; view.x-=dx; view.y+=dy; clampView(); view.x=view.tx; view.y=view.ty;
@@ -1188,6 +1259,7 @@ addEventListener("pointermove",ev=>{
 });
 addEventListener("pointerup",ev=>{
   if(!drag) return; clearTimeout(drag.timer); clearTimeout(drag.home); hideRing(); const d=drag; drag=null; document.body.classList.remove("grab");
+  if(d.held){ throwChar(d,ev.timeStamp); return; }
   if(state==="focus"){ const dx=ev.clientX-d.x, dy=ev.clientY-d.y; if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.2){ swapFocus(dx<0?1:-1); return; } }
   if(d.moved&&state==="open"&&MOBILE){ if(pv.zoom<1.05){ const tot=ev.clientX-d.x; pv.tx= tot<-40?-.338: tot>40?.338: (pv.tx>0?.338:-.338); } return; }
   if(d.moved){ /* 放開後滑行一小段：限制最高速度並以摩擦力減速 */
@@ -1198,6 +1270,32 @@ addEventListener("pointerup",ev=>{
 });
 addEventListener("keydown",ev=>{ if(state==="focus"&&(ev.key==="ArrowLeft"||ev.key==="ArrowRight")){ swapFocus(ev.key==="ArrowLeft"?-1:1); return; } if(ev.key==="Escape"){ if(state==="open") closeSeq(); else if(state==="focus") goBack(); } });
 
+/* 抓角色：在角色所在深度的平面上跟著指標移動，放開時依最近的移動速度丟出 */
+function pointerAt(x,y,z,out){ setNdc(x,y); ray.setFromCamera(ndc,cam); const dz=ray.ray.direction.dot(camF); return out.copy(ray.ray.origin).addScaledVector(ray.ray.direction,z/Math.max(.05,dz)); }
+function grabChar(c,d){
+  camF.set(0,0,-1).applyQuaternion(cam.quaternion); camR.set(1,0,0).applyQuaternion(cam.quaternion);
+  c.avoidA.set(0,0,0); c.avoid.set(0,0,0); c.avoidV&&c.avoidV.set(0,0,0); if(c.prev) c.prev.copy(c.root.position);   /* 抓住時留在畫面上看到的位置（讓開的量不倒回去，否則角色會跳開、和游標錯位） */
+  const z=Math.max(1.2,c.root.position.clone().sub(cam.position).dot(camF));
+  d.held=c; d.hz=z; d.off=c.root.position.clone().sub(pointerAt(d.lx,d.ly,z,new V3())); d.hist=[];
+  c.state="held"; c.hop=null; c.book=null; c.holdTgt=c.root.position.clone(); c.sep.set(0,0,0);
+  c.sqV+=5; c.jumpV=0; c.jump=0; hoverChar=null; tip.classList.remove("on");
+  document.body.classList.add("grab"); dimMenu(true); try{ navigator.vibrate&&navigator.vibrate(12); }catch(e){}
+  holdMove(d,d.lx,d.ly);
+}
+function holdMove(d,x,y,ts){
+  const c=d.held; pointerAt(x,y,d.hz,c.holdTgt).add(d.off);
+  const now=ts||performance.now(); d.hist.push({t:now,p:c.holdTgt.clone()}); while(d.hist.length>2&&now-d.hist[0].t>160) d.hist.shift();
+  d.lx=x; d.ly=y;
+}
+function throwChar(d,ts){
+  const c=d.held, h=d.hist, now=ts||performance.now(); c.tv=new V3();
+  if(h.length>=2&&now-h[h.length-1].t<150){ const a=h[0], b=h[h.length-1], s=Math.max(.016,(b.t-a.t)/1000); c.tv.subVectors(b.p,a.p).divideScalar(s); }
+  let sp=c.tv.length(); const mx=10; if(sp>mx){ c.tv.multiplyScalar(mx/sp); sp=mx; }
+  c.tv.addScaledVector(camF,sp*.22);                 /* 往畫面裡面帶一點 */
+  c.taxis=new V3().crossVectors(camF,c.tv).normalize(); if(!isFinite(c.taxis.x)||c.taxis.lengthSq()<.5) c.taxis.set(0,0,1);
+  c.tumble=Math.min(14,sp*2.2); c.ttime=0; c.state="thrown"; c.sqV-=3;
+  dimMenu(false);
+}
 function leaveSplash(){ if(state!=="splash") return; state="field"; document.body.classList.remove("splash"); }
 let gyroAsked=false;
 addEventListener("pointerup",()=>{ if(!gyroAsked){ gyroAsked=true; enableGyro(); } });
@@ -1223,6 +1321,18 @@ function pickBook(x,y){
 const charMeshes=()=>chars.flatMap(c=>{ const a=[]; c.root.traverse(o=>o.isMesh&&a.push(o)); return a; });
 let CM=null;
 function pickChar(x,y){ setNdc(x,y); ray.setFromCamera(ndc,cam); CM=CM||charMeshes(); const h=ray.intersectObjects(CM,false)[0]; return h?chars[h.object.userData.char]:null; }
+/* 抓角色用：除了直接點中模型，指標落在角色附近（螢幕上的身體範圍外加一圈）也算 */
+function pickCharLoose(x,y){
+  const hit=pickChar(x,y); if(hit&&!hit.bg) return hit;
+  const f=innerHeight/2/Math.tan(THREE.MathUtils.degToRad(cam.fov/2)); let best=null, bs=1e9;
+  for(const c of chars){ if(c.bg||c.showcase||!c.root.visible) continue;
+    const p=c.root.position.clone().addScaledVector(new V3(0,1,0).applyQuaternion(c.root.quaternion),c.h*.5+c.body.position.y);
+    const z=p.clone().sub(cam.position).dot(camF); if(z<.3) continue;
+    const v=p.clone().project(cam), sx=(v.x+1)/2*innerWidth, sy=(1-v.y)/2*innerHeight;
+    const r=Math.max(34,(Math.max(c.h*.55,c.r)/z)*f+22), d=Math.hypot(sx-x,sy-y);
+    if(d<r){ const sc=d/r+z*.02; if(sc<bs){ bs=sc; best=c; } } }
+  return best;
+}
 function localHit(x,y,obj,box){ setNdc(x,y); ray.setFromCamera(ndc,cam2); inv.copy(obj.matrixWorld).invert(); lray.copy(ray.ray).applyMatrix4(inv); return lray.intersectBox(box,hitP)?hitP.clone():null; }
 function onClick(x,y){
   if(state==="field"){
@@ -1257,6 +1367,8 @@ function prepFocus(b){
   scene.remove(b.obj); scene2.add(b.obj);
   /* 專屬材質（可單獨淡出） */
   b.acr.material=makeAcrylic(); b.acrR.material=makeAcrylic(); b.print.material=b.print.material.clone(); b.spine.material=spineMat.clone();
+  const rc=R2COV.get(b); if(rc&&!rc.ready){ if(rc.t) rc.ready=true; else { rc.dead=true; R2COV.delete(b); } }   /* 準備到一半：像素已讀出就直接用（第一格才上傳），還沒讀出就放棄，不會傳兩次 */
+  if(rc&&rc.ready&&!rc.dead&&!b.frontMat0){ b.frontMat0=b.front.material; b.frontClone=b.front.material=b.frontMat0.clone(); b.frontClone.map=b.frontClone.emissiveMap=rc.t; }   /* 先準備好的特寫封面 */
   b.pageGen=(b.pageGen||0)+1; b.pageL=b.pageR=null; b.pagesP=null; b.pageBare=false;   /* 內頁延後產生（見 schedulePages） */
   pageAssets(b);   /* 照片、字型先開始載 */
 }
@@ -1265,7 +1377,6 @@ function prepFocus(b){
    都排在那一格畫完之後的空檔；改用 CPU 畫布（排版、字型、照片都一樣，只有反鋸齒邊緣有肉眼看不出的細微差異）。
    要翻開時還沒好就立刻先畫，照片到了再補（同原本）。 */
 const PAGE_T={};   /* ?bench 用：各步驟最慢的毫秒數 */
-const PAGE_R_GEO=new THREE.PlaneGeometry(.66,.948);   /* 右頁共用一個形狀（原本每次點開都新建、用完沒釋放） */
 function pageT(k,t){ const d=performance.now()-t; if(!(PAGE_T[k]>=d)) PAGE_T[k]=d; }
 function pageAssets(b){ return Promise.all([loadPhotos(b.e).then(imgs=>Promise.all(imgs.map(im=>im&&im.decode?im.decode().catch(()=>0):0)).then(()=>imgs)),
   fontsFor(b.e),b.e.coverChar?loadImg(b.e.coverChar).then(im=>{ if(im) b.e._charImg=im; }):0]).then(([imgs])=>b.pageImgs=imgs); }
@@ -1277,7 +1388,7 @@ function pageTex(c){
   const t0=performance.now(), t=new THREE.Texture(c.getContext("2d").getImageData(0,0,c.width,c.height)); pageT("read",t0);
   t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=8; t.userData.cv=c; t.needsUpdate=true; return t; }
 function attachPage(b,left,t,bare){
-  const m=new THREE.Mesh(left?coverGeo:PAGE_R_GEO,faithful(t,{emissiveIntensity:.86,color:0x505050}));
+  const m=new THREE.Mesh(coverGeo,faithful(t,{emissiveIntensity:.86,color:0x505050}));
   if(left){ m.rotation.y=Math.PI; m.position.set(.338,0,-.0008); b.pivot.add(m); b.pageL=m; } else { m.position.z=.0852; b.book.add(m); b.pageR=m; }
   m.userData.bare=!!bare; if(bare) b.pageBare=true;   /* 還沒有照片的頁，照片到了再補（只補這些頁） */
 }
@@ -1294,6 +1405,29 @@ function schedulePages(b){
     }
     if(live()&&b.pageBare){ b.pageBare=false; fillPhotos(b); }
   });
+}
+/* 特寫用的封面：特寫畫面（R2）是另一個繪圖環境，封面（768×1086）要在那邊再上傳一次。原本在書剛開始飛過來的那一格才傳，手機上會頓一下。
+   改成「快要點開」時先準備：滑鼠停在書上、手指按下書的那一刻、閱讀時先備好前後兩本（換書用）。最多留 5 張，舊的釋放。
+   用 CPU 畫布讀出原圖像素再上傳，內容和原本的封面相同。 */
+const R2COV=new Map(); let r2HoverT=0;
+function r2CoverPrep(b,cancel){   /* cancel()：回傳 true 就放棄（例如手指按下後變成拖曳或縮放） */
+  if(!b||!R2.capabilities.isWebGL2||R2COV.has(b)) return;
+  const m=b.frontMat0||b.front.material; if(coverMats.includes(m)) return;   /* 共用的四種封面開場就準備好了 */
+  const src=m.map, im=src&&src.image; if(!im||!im.width) return;
+  const e={t:null,ready:false,dead:false}; R2COV.set(b,e);
+  const stop=()=>{ if(e.dead) return true; if(cancel&&cancel()&&b!==focused){ e.dead=true; if(R2COV.get(b)===e) R2COV.delete(b); if(e.t) e.t.dispose(); return true; } return false; };
+  (async()=>{
+    await afterFrame(); if(stop()) return;
+    const c=document.createElement("canvas"); c.width=im.width; c.height=im.height; const g=c.getContext("2d",{willReadFrequently:true}); g.drawImage(im,0,0);
+    const t=e.t=new THREE.Texture(g.getImageData(0,0,c.width,c.height)); t.colorSpace=src.colorSpace; t.anisotropy=src.anisotropy; t.flipY=src.flipY; t.needsUpdate=true;
+    await afterFrame(); if(stop()) return;
+    for(const [k,v] of R2COV){ if(R2COV.size<=5) break; if(k===focused||k===b) continue; R2COV.delete(k); v.dead=true; if(v.t) v.t.dispose(); }   /* 最多留 5 張 */
+    R2.initTexture(t); e.ready=true;
+  })();
+}
+function r2Neighbors(b){   /* 閱讀中：先備好前後兩本的封面（左右滑換書用） */
+  if(focused!==b) return; const list=books.filter(x=>!x.hidden||x===b).sort((p,q)=>p.i-q.i), i=list.indexOf(b); if(i<0||list.length<2) return;
+  r2CoverPrep(list[(i+1)%list.length]); r2CoverPrep(list[(i-1+list.length)%list.length]);
 }
 function ensurePagesNow(b){   /* 要翻開了：還沒做好的頁立刻先畫（照片已到就直接畫進去，否則之後補） */
   const im=b.pageImgs||null;
@@ -1312,6 +1446,7 @@ function restoreBook(b){
   scene2.remove(b.obj); scene.add(b.obj);
   [b.acr,b.acrR,b.print,b.spine].forEach(m=>m.material.dispose());
   b.acr.material=b.acrR.material=acrylicMat; b.print.material=PRINT[b.e.cat]; b.spine.material=spineMat;
+  if(b.frontMat0){ if(b.front.material===b.frontClone){ b.frontClone.dispose(); b.front.material=b.frontMat0; } b.frontMat0=b.frontClone=null; }   /* 特寫時專屬封面才載好的話，保留新的 */
   [b.pageL,b.pageR].forEach(m=>{ if(!m) return; m.parent.remove(m); m.material.map.dispose(); m.material.dispose(); });
   b.pageL=b.pageR=null; b.pagesP=null; b.pageBare=false; b.pageGen=(b.pageGen||0)+1;
   b.away=false;
@@ -1325,7 +1460,7 @@ async function focusBook(b){
   document.body.classList.add("focus");
   await flyIn(b);
   state="focus"; capShow(b);
-  schedulePages(b);   /* 書停穩了才做內頁 */
+  schedulePages(b).then(()=>r2Neighbors(b));   /* 書停穩了才做內頁；內頁好了再備前後兩本的封面 */
 }
 /* 特寫中左右滑：左滑＝下一號、右滑＝前一號（篩選時只在顯示中的書之間切換） */
 async function swapFocus(dir){
@@ -1347,7 +1482,7 @@ async function swapFocus(dir){
   capShow(nb);
   restoreBook(old); old.obj.position.copy(old.from.p); old.obj.quaternion.copy(old.from.q); old.obj.scale.setScalar(old.from.s);
   state="focus";
-  schedulePages(nb);
+  schedulePages(nb).then(()=>r2Neighbors(nb));
 }
 async function openSeq(){
   const b=focused; state="busy"; const A=.06; capHide();
@@ -1361,14 +1496,14 @@ async function openSeq(){
   await tween(750,k=>{ const e=ease(k); b.rig.position.x=-.4-.4*e; b.obj.position.lerpVectors(p0,to.p,e);
     b.acr.material.opacity=A*(1-k); b.print.material.opacity=b.spine.material.opacity=1-k; });
   b.acr.visible=b.print.visible=b.spine.visible=false;
-  await tween(1250,k=>{ const e=ease(k); b.pivot.rotation.y=-Math.PI*.985*e; b.rig.position.x=-.8+(.338+(MOBILE?.338:0))*e; });
+  await tween(1250,k=>{ const e=ease(k); b.pivot.rotation.y=-Math.PI*e; b.rig.position.x=-.8+(.338+(MOBILE?.338:0))*e; });
   state="open";
 }
 async function closeSeq(){
   const b=focused; state="busy"; const A=.06;
   if(MOBILE){ const rx=b.rig.position.x, ry=b.rig.position.y, p0=b.obj.position.clone(), to=focusPose("open");
     await tween(500,k=>{ const e=ease(k); b.rig.position.x=THREE.MathUtils.lerp(rx,-.462,e); b.rig.position.y=ry*(1-e); b.obj.position.lerpVectors(p0,to.p,e); }); }
-  await tween(1000,k=>{ const e=ease(k); b.pivot.rotation.y=-Math.PI*.985*(1-e); b.rig.position.x=-.462-.338*e; });
+  await tween(1000,k=>{ const e=ease(k); b.pivot.rotation.y=-Math.PI*(1-e); b.rig.position.x=-.462-.338*e; });
   b.acr.visible=b.print.visible=b.spine.visible=true;
   const p0=b.obj.position.clone(), to=focusPose("closed");
   await tween(650,k=>{ const e=ease(k); b.rig.position.x=-.8+.4*e; b.obj.position.lerpVectors(p0,to.p,e); b.acr.material.opacity=A*k; b.print.material.opacity=b.spine.material.opacity=k; });
@@ -1405,7 +1540,8 @@ function enableGyro(){
 function layoutLogo(){
   const W=innerWidth, H=innerHeight, k=Math.min(W/1080,H/1920*1.5), px=v=>v*k+"px";
   const T=document.getElementById("lgTitle"), V=document.getElementById("lgVert"), Y=document.getElementById("lgYear"), M=document.getElementById("lgMark");
-  Object.assign(T.style,{left:px(56),top:px(54),width:px(968)});
+  const DESK=W>H&&W>=700&&matchMedia("(pointer:fine)").matches, ts=DESK?Math.min(1.5,W*.56/(968*k)):1;
+  Object.assign(T.style,{left:px(56),top:px(54),width:px(968*ts)});
   Object.assign(Y.style,{left:px(54),bottom:px(72),height:px(194)});
   Object.assign(M.style,{right:px(55),bottom:px(69),width:px(185)});
   const vh=Math.min(980*k, H-(72+194+60)*k-264*k);
@@ -1414,7 +1550,8 @@ function layoutLogo(){
   Object.assign(V.style,{left:(60*k-22*sv)+"px",top:px(264),height:vH+"px"});
   /* 選單：標題下緣到 SDA 標誌上緣之間，右側對齊 SDA 標誌 */
   const top=(54+95)*k+14, bottom=(69+93)*k+14, mw=Math.min(W*.58,Math.max(220,W-(36+93+40)*k-W*.4));
-  Object.assign(menuBtn.style,{right:px(55),bottom:((69+93)*k+12)+"px"});
+  if(DESK) Object.assign(menuBtn.style,{right:px(55),top:(54*k+95*ts*k*.29-menuBtn.offsetHeight/2)+"px",bottom:"auto"});
+  else Object.assign(menuBtn.style,{right:px(55),top:"auto",bottom:((69+93)*k+12)+"px"});
   Object.assign(catsEl.style,{right:(50*k-28)+"px",top:top+"px",bottom:bottom+"px",width:(Math.min(mw,W<700?W*.6:340)+28)+"px"});
 }
 addEventListener("resize",layoutLogo); layoutLogo();
@@ -1445,7 +1582,7 @@ Promise.all([...document.querySelectorAll("#splash img")].map(im=>im.complete?0:
 /* ================= 主迴圈 ================= */
 
 /* ================= 景深：以起始畫面書本的距離為焦點，輕微模糊前後景 ================= */
-const DOF={ok:R1.capabilities.isWebGL2&&!location.search.includes("nodof"), f:4.4};
+const DOF={ok:R1.capabilities.isWebGL2&&!location.search.includes("nodof"), f:view.ref||4.4};
 window.__DOF=DOF; let dofRT=null, dofQ=null, dofScene=null, dofCam=null;
 function dofTarget(samples){   /* 景深用的畫面（samples＝反鋸齒倍數） */
   const rt=new THREE.WebGLRenderTarget(2,2,{samples,type:THREE.HalfFloatType});
@@ -1456,10 +1593,28 @@ function dofTarget(samples){   /* 景深用的畫面（samples＝反鋸齒倍數
 if(DOF.ok){
   dofRT=dofTarget(4);
   dofQ=new THREE.ShaderMaterial({defines:Object.assign({TAPS:22},location.search.includes("dofdbg")?{DBG:1}:{}),depthTest:false,depthWrite:false,blending:THREE.NoBlending,toneMapped:false,
-    uniforms:{tC:{value:dofRT.texture},tD:{value:dofRT.depthTexture},res:{value:new THREE.Vector2(2,2)},near:{value:cam.near},far:{value:cam.far},focus:{value:4.4},k:{value:5},maxR:{value:4.5}},
+    uniforms:{tC:{value:dofRT.texture},tD:{value:dofRT.depthTexture},res:{value:new THREE.Vector2(2,2)},near:{value:cam.near},far:{value:cam.far},focus:{value:4.4},k:{value:5},maxR:{value:4.5},css:{value:new THREE.Vector2(1,1)},pr:{value:1},bt:{value:0},seed:{value:0}},
     vertexShader:"varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }",
     fragmentShader:`#include <packing>
-      varying vec2 vUv; uniform sampler2D tC, tD; uniform vec2 res; uniform float near, far, focus, k, maxR;
+      varying vec2 vUv; uniform sampler2D tC, tD; uniform vec2 res, css; uniform float near, far, focus, k, maxR, pr, bt, seed;
+      /* 背景（原本 CSS 的漸層＋四團光暈＋暗角）改在這裡以浮點計算，最後加抖色，避免色帶 */
+      float eio(float x){ x=clamp(x,0.,1.); return x*x*(3.-2.*x); }
+      vec3 blobAnim(float D, vec2 A, float sA, vec2 B, float sB){ float p=mod(bt/D,2.); if(p>1.) p=2.-p;
+        return p<.5 ? vec3(mix(vec2(0.),A,eio(p/.5)),mix(1.,sA,eio(p/.5))) : vec3(mix(A,B,eio((p-.5)/.5)),mix(sA,sB,eio((p-.5)/.5))); }
+      void blob(inout vec3 col, vec2 P, vec2 c0, float R, vec3 an, float g, float op, float vm){
+        vec2 c=(c0+an.xy)*vm; float r=R*vm*an.z, d=length(P-c);
+        float a=clamp(1.-d/r,0.,1.); col=mix(col,vec3(g/255.),a*op); }
+      vec3 bgCol(vec2 P){
+        float W=css.x, H=css.y, vm=max(W,H)/100., y=P.y/H;
+        vec3 col= y<.5 ? mix(vec3(92./255.),vec3(110./255.),y/.5) : mix(vec3(110./255.),vec3(78./255.),(y-.5)/.5);
+        blob(col,P,vec2(20.,5.),35.,blobAnim(16.,vec2(38.,8.),1.2,vec2(10.,30.),.9),205.,1.,vm);
+        blob(col,P,vec2(W/vm-10.,40.),30.,blobAnim(21.,vec2(-30.,22.),.8,vec2(-45.,-10.),1.15),156.,1.,vm);
+        blob(col,P,vec2(47.5,H/vm+7.5),27.5,blobAnim(14.,vec2(-25.,-30.),1.3,vec2(15.,-12.),1.),53.,1.,vm);
+        blob(col,P,vec2(55.,8.),20.,blobAnim(24.,vec2(-35.,35.),1.4,vec2(20.,20.),.9),226.,.55,vm);
+        vec2 q=(P-vec2(W,H)*.5)/vec2(1.2*W,.9*H); float t=length(q);
+        col*=1.-.35*clamp((t-.45)/.55,0.,1.);
+        return col; }
+      float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)+seed); p+=dot(p,p+45.32); return fract(p.x*p.y); }
       float vz(vec2 uv){ return -perspectiveDepthToViewZ(texture2D(tD,uv).x,near,far); }
       float coc(float z){ return clamp(k*abs(1.0-focus/z),0.0,maxR); }
       void main(){
@@ -1481,12 +1636,15 @@ if(DOF.ok){
         #endif
         vec3 rgb=c.a>0.0001? c.rgb/c.a : vec3(0.);
         rgb=sRGBTransferOETF(vec4(rgb,1.)).rgb;
-        gl_FragColor=vec4(rgb*c.a,c.a);
+        vec2 P=vec2(gl_FragCoord.x, res.y-gl_FragCoord.y)/pr;
+        vec3 o=mix(bgCol(P),rgb,clamp(c.a,0.,1.));
+        float n=hash(gl_FragCoord.xy)+hash(gl_FragCoord.yx+17.)-1.;     /* 三角分佈抖色，約 ±1 階 */
+        gl_FragColor=vec4(o+n/255.,1.);
       }`});
   dofScene=new THREE.Scene(); dofScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),dofQ)); dofCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
 }
 function dofSize(){ if(!DOF.ok) return; const v=R1.getDrawingBufferSize(new THREE.Vector2()), pr=R1.getPixelRatio();
-  dofRT.setSize(v.x,v.y); dofQ.uniforms.res.value.copy(v); dofQ.uniforms.k.value=4.2*pr; dofQ.uniforms.maxR.value=3.6*pr; }
+  dofRT.setSize(v.x,v.y); dofQ.uniforms.res.value.copy(v); dofQ.uniforms.k.value=4.2*pr; dofQ.uniforms.maxR.value=3.6*pr; dofQ.uniforms.pr.value=v.x/innerWidth; dofQ.uniforms.css.value.set(innerWidth,innerHeight); }
 /* ================= 流暢度：依裝置自動調整（2026-12-10 加，12-11 加手機設定） =================
    畫質分成好幾級：先依序降低主畫面解析度（每級 0.25 倍；最低 1 倍，本來就是 1 倍的螢幕最低 0.75 倍），
    再不夠就改用「輕量景深」（景深畫面不做 4 倍反鋸齒、取樣從 22 次減為 12 次）。
@@ -1582,8 +1740,11 @@ function renderMain(dt){
   if(QUAL.back>.5&&!QUAL.dirty&&(QUAL.skip^=1)) return;   /* 被模糊蓋住時：每兩格畫一次 */
   QUAL.dirty=false;
   if(!DOF.ok||QUAL.ladder[QUAL.lvl].nodof){ R1.render(scene,cam); return; }
-  const tgt=clamp(view.ref||view.maxD||4.4,1.2,(view.maxD||4.4)*1.4);
-  DOF.f+=(tgt-DOF.f)*(1-Math.exp(-dt*3)); dofQ.uniforms.focus.value=DOF.f;
+  let tgt=clamp(view.ref||view.maxD||4.4,1.2,(view.maxD||4.4)*1.4);
+  /* 正在飄過來的書、或畫面中央正在看的那本：焦點跟著它的距離 */
+  const fb=(summoned&&summoned.summon)?summoned:(viewTarget&&!viewTarget.hidden&&!viewTarget.away?viewTarget:null);
+  if(fb&&state==="field"){ const z=avV.subVectors(fb.obj.position,cam.position).dot(camF); if(z>.8) tgt=clamp(z,1.2,30); }
+  DOF.f+=(tgt-DOF.f)*(1-Math.exp(-dt*(fb&&fb.summon?6:3))); dofQ.uniforms.focus.value=DOF.f; dofQ.uniforms.bt.value=performance.now()/1000; dofQ.uniforms.seed.value=Math.random();
   R1.setRenderTarget(dofRT); R1.render(scene,cam); R1.setRenderTarget(null); R1.render(dofScene,dofCam);
 }
 
@@ -1604,6 +1765,28 @@ function warmR2(){ if(r2Warm) return; try{   /* 已經點開書也照樣準備�
   let i=0; const up=()=>{ if(i<texs.length){ if(!focused) R2.initTexture(texs[i++]); setTimeout(up,40); } }; setTimeout(up,300);
 }catch(e){} }
 requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(warmR2,0)));
+/* 封面預先上傳（主畫面）：100 本書各有自己的封面，原本要等書第一次進入畫面，才在那一格同步解碼、上傳；
+   鏡頭飛行或拖曳時同一格常要傳 2–3 張而卡頓。改成在背景一張一張先準備好：先在背景解碼，每兩格最多上傳一張。畫面完全相同。
+   100 張全部上傳約佔 450MB 顯示記憶體：電腦、或記憶體 6GB 以上的手機才全部先傳；其他手機（含 iPhone，查不到記憶體）只先傳鏡頭附近的。 */
+const PUMP_ALL=!MOBILE||(navigator.deviceMemory||0)>=6;
+function pumpNext(){   /* 下一張要傳的：全部先傳就照順序；否則挑鏡頭看的位置 9 以內、最近的那本（不是封面的貼圖不限） */
+  if(PUMP_ALL||!COVER_Q.length) return COVER_Q.shift();
+  const P=cam.position.clone().addScaledVector(new V3(0,0,-1).applyQuaternion(cam.quaternion),view.ref||4.4); let k=-1, bd=81;
+  COVER_Q.forEach((t,i)=>{ const b=t.userData.coverBook, d=b?b.base.distanceToSquared(P):0; if(d<bd){ bd=d; k=i; } });
+  return k<0?null:COVER_Q.splice(k,1)[0];
+}
+async function coverPump(){
+  const seen=new Set(COVER_Q);   /* 場景裡其他還沒上傳的貼圖（各獎項的封面印刷、共用封面等）也排在最前面 */
+  scene.traverse(o=>{ if(!o.material) return; for(const m of [].concat(o.material)) for(const t of [m.map,m.emissiveMap]) if(t&&t.isTexture&&!seen.has(t)){ seen.add(t); COVER_Q.unshift(t); } });
+  for(let idle=0; idle<120; ){   /* 30 秒內沒有新載好的封面就結束（只傳附近的：等鏡頭移過去） */
+    const t=pumpNext();
+    if(!t){ if(!COVER_Q.length) idle++; await new Promise(r=>setTimeout(r,COVER_Q.length?400:250)); continue; }
+    idle=0; if(R1.properties.get(t).__webglInit) continue;   /* 已經上傳過（書早就入鏡了） */
+    const im=t.image; if(im&&im.decode) await im.decode().catch(()=>{});
+    await afterFrame(); await afterFrame(); R1.initTexture(t);
+  }
+}
+requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(coverPump,0)));
 const DTMAX=location.search.includes("fast")?.6:.05; const clock=new THREE.Clock(); let hintT=0;
 function frame(){
   const raw=clock.getDelta(), dt=Math.min(DTMAX,raw), t=clock.elapsedTime; adaptQuality(raw,dt);
@@ -1619,11 +1802,12 @@ function frame(){
   /* 滑過：書本停住 */
   if(state==="field" && !(drag&&drag.moved) && mouse.type==="mouse" && (mouse.moved||(mouse.tick=(mouse.tick|0)+1)%3===0)){ mouse.moved=false;   /* 滑鼠有動才每格檢查，沒動時每 3 格一次 */
     hoverChar=pickChar(mouse.x,mouse.y); const h=hoverChar?null:pickBook(mouse.x,mouse.y);
-    if(h!==hovered){ hovered=h; if(h){ tip.innerHTML=`${h.e.cat}<b></b>`; tip.querySelector("b").textContent=h.e.name; } tip.classList.toggle("on",!!h); }
+    if(h!==hovered){ hovered=h; if(h){ tip.innerHTML=`${h.e.cat}<b></b>`; tip.querySelector("b").textContent=h.e.name; } tip.classList.toggle("on",!!h);
+      clearTimeout(r2HoverT); if(h) r2HoverT=setTimeout(()=>{ if(hovered===h&&state==="field") r2CoverPrep(h); },150); }   /* 滑鼠停在書上：先準備特寫封面 */
     document.body.classList.toggle("pointer",!!(h||hoverChar));
     if(h){ const tx=Math.min(mouse.x+18,innerWidth-tip.offsetWidth-12), ty=Math.min(mouse.y+20,innerHeight-tip.offsetHeight-12); tip.style.transform=`translate(${tx}px,${ty}px)`; }
   }
-  computeAvoid(dt);
+  computeAvoid(dt); summonCheck(dt);
   for(const b of books) b.load=0;
   for(const c of chars) if(!c.bg&&c.state==="perch"&&c.book) c.book.load+=.03*Math.pow(c.size,1.5);
   for(const b of books){ if(b.away) continue; b.freeze+=((b===hovered?1:0)-b.freeze)*(1-Math.exp(-dt*7)); b.hov+=((b===hovered?1:0)-b.hov)*(1-Math.exp(-dt*8)); floatBook(b,dt); }
@@ -1642,7 +1826,7 @@ function frame(){
   requestAnimationFrame(frame);
 }
 hintT=-2; document.getElementById("loading").style.opacity=0; setTimeout(()=>document.getElementById("loading").remove(),900);
-if(DTMAX>.1){ window.__cc=()=>{ let m=1e9; const S=chars.map(c=>{const p=[];const rc=bodySpheres(c,p);return {p,rc};}); for(let i=0;i<chars.length;i++)for(let j=i+1;j<chars.length;j++)for(const a of S[i].p)for(const b of S[j].p) m=Math.min(m,a.distanceTo(b)-S[i].rc-S[j].rc); return m; }; window.__coll=()=>{ collideBooks.max=0; collideBooks(); const a=collideBooks.max; collideBooks.max=0; collideBooks(); return [a,collideBooks.max]; }; window.__showcase=()=>{ books.forEach(b=>b.hidden=true); const types=["spike1","spike2","spike3","owl","beast","cone"]; types.forEach((t,i)=>{ const c=chars.find(x=>x.type===t&&!x.bg&&!x.showcase); c.showcase=true; c.root.quaternion.identity(); c.inner.rotation.set(0,0,0); c.inner.scale.set(1,1,1); c.body.rotation.set(0,0,0); c.body.position.set(0,0,0); c.root.scale.setScalar(1.3/char3d(t).h); c.root.position.set(-4.5+i*1.8,-1,-2); }); chars.filter(c=>!c.showcase).forEach(c=>{ c.root.visible=false; c.showcase=true; }); view.x=view.tx=0; view.y=view.ty=0; view.z=view.tz=4; }; window.__dbg={chars,view,books,get state(){return state;},get focused(){return focused;},get lastTap(){return lastTap;},touches}; window.__cam=cam; window.__pg={drawLeft,drawRight,DATA,loadPhotos,fontsFor,loadImg}; }
+if(DTMAX>.1){ window.__cc=()=>{ let m=1e9; const S=chars.map(c=>{const p=[];const rc=bodySpheres(c,p);return {p,rc};}); for(let i=0;i<chars.length;i++)for(let j=i+1;j<chars.length;j++)for(const a of S[i].p)for(const b of S[j].p) m=Math.min(m,a.distanceTo(b)-S[i].rc-S[j].rc); return m; }; window.__coll=()=>{ collideBooks.max=0; collideBooks(); const a=collideBooks.max; collideBooks.max=0; collideBooks(); return [a,collideBooks.max]; }; window.__showcase=()=>{ books.forEach(b=>b.hidden=true); const types=["c007","c018","c020","c024","c039","c072","c073"]; types.forEach((t,i)=>{ const c=chars.find(x=>x.type===t&&!x.bg&&!x.showcase); c.showcase=true; c.root.quaternion.identity(); c.inner.rotation.set(0,0,0); c.inner.scale.set(1,1,1); c.body.rotation.set(0,0,0); c.body.position.set(0,0,0); c.root.scale.setScalar(1.3/char3d(t).h); c.root.position.set(-5.4+i*1.8,-1,-2); }); chars.filter(c=>!c.showcase).forEach(c=>{ c.root.visible=false; c.showcase=true; }); view.x=view.tx=0; view.y=view.ty=0; view.z=view.tz=4; }; window.__dbg={pick:pickChar,chars,view,books,get state(){return state;},get focused(){return focused;},get lastTap(){return lastTap;},touches}; window.__cam=cam; window.__pg={drawLeft,drawRight,DATA,loadPhotos,fontsFor,loadImg}; }
 requestAnimationFrame(frame);
 </script>
 </body>

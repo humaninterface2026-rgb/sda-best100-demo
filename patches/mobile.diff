@@ -1,10 +1,10 @@
 diff --git a/index.html b/index.html
-index c61a29e..7ea5167 100644
+index 0b48786..4cba8e8 100644
 --- a/index.html
 +++ b/index.html
-@@ -1401,11 +1401,15 @@ Promise.all([...document.querySelectorAll("#splash img")].map(im=>im.complete?0:
+@@ -1511,11 +1511,15 @@ Promise.all([...document.querySelectorAll("#splash img")].map(im=>im.complete?0:
  /* ================= 景深：以起始畫面書本的距離為焦點，輕微模糊前後景 ================= */
- const DOF={ok:R1.capabilities.isWebGL2&&!location.search.includes("nodof"), f:4.4};
+ const DOF={ok:R1.capabilities.isWebGL2&&!location.search.includes("nodof"), f:view.ref||4.4};
  window.__DOF=DOF; let dofRT=null, dofQ=null, dofScene=null, dofCam=null;
 +function dofTarget(samples){   /* 景深用的畫面（samples＝反鋸齒倍數） */
 +  const rt=new THREE.WebGLRenderTarget(2,2,{samples,type:THREE.HalfFloatType});
@@ -19,10 +19,10 @@ index c61a29e..7ea5167 100644
 -  dofQ=new THREE.ShaderMaterial({defines:location.search.includes("dofdbg")?{DBG:1}:{},depthTest:false,depthWrite:false,blending:THREE.NoBlending,toneMapped:false,
 +  dofRT=dofTarget(4);
 +  dofQ=new THREE.ShaderMaterial({defines:Object.assign({TAPS:22},location.search.includes("dofdbg")?{DBG:1}:{}),depthTest:false,depthWrite:false,blending:THREE.NoBlending,toneMapped:false,
-     uniforms:{tC:{value:dofRT.texture},tD:{value:dofRT.depthTexture},res:{value:new THREE.Vector2(2,2)},near:{value:cam.near},far:{value:cam.far},focus:{value:4.4},k:{value:5},maxR:{value:4.5}},
+     uniforms:{tC:{value:dofRT.texture},tD:{value:dofRT.depthTexture},res:{value:new THREE.Vector2(2,2)},near:{value:cam.near},far:{value:cam.far},focus:{value:4.4},k:{value:5},maxR:{value:4.5},css:{value:new THREE.Vector2(1,1)},pr:{value:1},bt:{value:0},seed:{value:0}},
      vertexShader:"varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }",
      fragmentShader:`#include <packing>
-@@ -1416,8 +1420,8 @@ if(DOF.ok){
+@@ -1544,8 +1548,8 @@ if(DOF.ok){
          float z0=vz(vUv), c0=coc(z0);
          vec4 acc=texture2D(tC,vUv); float ws=1.0;
          {
@@ -33,10 +33,10 @@ index c61a29e..7ea5167 100644
              vec2 uv=vUv+vec2(cos(th),sin(th))*r/res;
              float zs=vz(uv), cs=coc(zs);
              float cm= zs<z0-0.02 ? cs : min(cs,c0);       /* 前景可以暈到後方，後景不會蓋到清晰的前景 */
-@@ -1437,40 +1441,78 @@ if(DOF.ok){
+@@ -1568,40 +1572,78 @@ if(DOF.ok){
  }
  function dofSize(){ if(!DOF.ok) return; const v=R1.getDrawingBufferSize(new THREE.Vector2()), pr=R1.getPixelRatio();
-   dofRT.setSize(v.x,v.y); dofQ.uniforms.res.value.copy(v); dofQ.uniforms.k.value=4.2*pr; dofQ.uniforms.maxR.value=3.6*pr; }
+   dofRT.setSize(v.x,v.y); dofQ.uniforms.res.value.copy(v); dofQ.uniforms.k.value=4.2*pr; dofQ.uniforms.maxR.value=3.6*pr; dofQ.uniforms.pr.value=v.x/innerWidth; dofQ.uniforms.css.value.set(innerWidth,innerHeight); }
 -/* ================= 流暢度：依裝置自動調整（2026-12-10 加） =================
 -   1) 自動解析度：看每 1.5 秒的平均幀間隔（去掉最慢的 10%，偶發的一格卡頓不算）。連續兩段都低於約 48fps，主畫面解析度就降一級（每級 0.25 倍；最低 1 倍，本來就是 1 倍的螢幕最低 0.75 倍），
 -      接著量 0.75 秒：沒有變順（例如手機省電模式本來就鎖 30fps）就恢復原狀、不再往下降。一直很順（約 20 秒）會試著調回一級，同一級失敗兩次就不再試。
@@ -124,6 +124,6 @@ index c61a29e..7ea5167 100644
    QUAL.dirty=false;
 -  if(!DOF.ok){ R1.render(scene,cam); return; }
 +  if(!DOF.ok||QUAL.ladder[QUAL.lvl].nodof){ R1.render(scene,cam); return; }
-   const tgt=clamp(view.ref||view.maxD||4.4,1.2,(view.maxD||4.4)*1.4);
-   DOF.f+=(tgt-DOF.f)*(1-Math.exp(-dt*3)); dofQ.uniforms.focus.value=DOF.f;
-   R1.setRenderTarget(dofRT); R1.render(scene,cam); R1.setRenderTarget(null); R1.render(dofScene,dofCam);
+   let tgt=clamp(view.ref||view.maxD||4.4,1.2,(view.maxD||4.4)*1.4);
+   /* 正在飄過來的書、或畫面中央正在看的那本：焦點跟著它的距離 */
+   const fb=(summoned&&summoned.summon)?summoned:(viewTarget&&!viewTarget.hidden&&!viewTarget.away?viewTarget:null);

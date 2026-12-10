@@ -1,0 +1,133 @@
+diff --git a/index.html b/index.html
+index a7c20f6..a6fc8c6 100644
+--- a/index.html
++++ b/index.html
+@@ -258,6 +258,7 @@ function buildTrophy(e){
+ 
+ /* 書盒散佈：大空間中的不規則分布 */
+ const books=[];
++const COVER_Q=[];   /* 載入好的專屬封面，排隊在背景先上傳（見 coverPump） */
+ {
+   const pts=[]; let guard=0;
+   while(pts.length<N && guard++<20000){
+@@ -278,7 +279,7 @@ const books=[];
+   const CUSTOM_COVERS=Array.from({length:100},(_,i)=>i+1);
+   CUSTOM_COVERS.forEach(no=>{ const b=books[no-1]; if(!b) return; const id=String(no).padStart(3,"0");
+     b.e.coverChar=`covers/${id}c.png`;
+-    loadTex(`assets/covers/${id}.jpg`).then(t=>{ if(t) b.front.material=faithful(t); }); });
++    loadTex(`assets/covers/${id}.jpg`).then(t=>{ if(t){ b.front.material=faithful(t); t.userData.coverBook=b; COVER_Q.push(t); } }); });
+   books.forEach(b=>{ b.home=b.base.clone(); b.target=b.base.clone(); b.vis=1; b.hidden=false; });
+   books.forEach(b=>{ b.near=books.filter(o=>o!==b).sort((p,q)=>p.base.distanceTo(b.base)-q.base.distanceTo(b.base)).slice(0,6); });
+ }
+@@ -1223,6 +1224,7 @@ addEventListener("pointerdown",ev=>{
+   drag={x:ev.clientX,y:ev.clientY,t:performance.now(),moved:false,lx:ev.clientX,ly:ev.clientY}; view.glide=false; view.vx=view.vy=0;
+   if(state==="field") dimMenu(true);
+   const pc=state==="field"?pickCharLoose(ev.clientX,ev.clientY):null;
++  if(!pc&&state==="field"&&ev.pointerType!=="mouse"){ const pb=pickBook(ev.clientX,ev.clientY); if(pb){ const d0=drag; r2CoverPrep(pb,()=>d0.moved||!!pinch); } }   /* 手指按下書：可能要點開，先準備特寫封面（變成拖曳或縮放就取消） */
+   if(pc){ /* 按住角色（短暫停留或一拖動）→ 抓住 */
+     const d0=drag; d0.char=pc;
+     drag.timer=setTimeout(()=>{ if(drag===d0&&!d0.held&&state==="field"&&!pinch) grabChar(pc,d0); },200);
+@@ -1365,6 +1367,8 @@ function prepFocus(b){
+   scene.remove(b.obj); scene2.add(b.obj);
+   /* 專屬材質（可單獨淡出） */
+   b.acr.material=makeAcrylic(); b.acrR.material=makeAcrylic(); b.print.material=b.print.material.clone(); b.spine.material=spineMat.clone();
++  const rc=R2COV.get(b); if(rc&&!rc.ready){ if(rc.t) rc.ready=true; else { rc.dead=true; R2COV.delete(b); } }   /* 準備到一半：像素已讀出就直接用（第一格才上傳），還沒讀出就放棄，不會傳兩次 */
++  if(rc&&rc.ready&&!rc.dead&&!b.frontMat0){ b.frontMat0=b.front.material; b.frontClone=b.front.material=b.frontMat0.clone(); b.frontClone.map=b.frontClone.emissiveMap=rc.t; }   /* 先準備好的特寫封面 */
+   b.pageGen=(b.pageGen||0)+1; b.pageL=b.pageR=null; b.pagesP=null; b.pageBare=false;   /* 內頁延後產生（見 schedulePages） */
+   pageAssets(b);   /* 照片、字型先開始載 */
+ }
+@@ -1402,6 +1406,29 @@ function schedulePages(b){
+     if(live()&&b.pageBare){ b.pageBare=false; fillPhotos(b); }
+   });
+ }
++/* 特寫用的封面：特寫畫面（R2）是另一個繪圖環境，封面（768×1086）要在那邊再上傳一次。原本在書剛開始飛過來的那一格才傳，手機上會頓一下。
++   改成「快要點開」時先準備：滑鼠停在書上、手指按下書的那一刻、閱讀時先備好前後兩本（換書用）。最多留 5 張，舊的釋放。
++   用 CPU 畫布讀出原圖像素再上傳，內容和原本的封面相同。 */
++const R2COV=new Map(); let r2HoverT=0;
++function r2CoverPrep(b,cancel){   /* cancel()：回傳 true 就放棄（例如手指按下後變成拖曳或縮放） */
++  if(!b||!R2.capabilities.isWebGL2||R2COV.has(b)) return;
++  const m=b.frontMat0||b.front.material; if(coverMats.includes(m)) return;   /* 共用的四種封面開場就準備好了 */
++  const src=m.map, im=src&&src.image; if(!im||!im.width) return;
++  const e={t:null,ready:false,dead:false}; R2COV.set(b,e);
++  const stop=()=>{ if(e.dead) return true; if(cancel&&cancel()&&b!==focused){ e.dead=true; if(R2COV.get(b)===e) R2COV.delete(b); if(e.t) e.t.dispose(); return true; } return false; };
++  (async()=>{
++    await afterFrame(); if(stop()) return;
++    const c=document.createElement("canvas"); c.width=im.width; c.height=im.height; const g=c.getContext("2d",{willReadFrequently:true}); g.drawImage(im,0,0);
++    const t=e.t=new THREE.Texture(g.getImageData(0,0,c.width,c.height)); t.colorSpace=src.colorSpace; t.anisotropy=src.anisotropy; t.flipY=src.flipY; t.needsUpdate=true;
++    await afterFrame(); if(stop()) return;
++    for(const [k,v] of R2COV){ if(R2COV.size<=5) break; if(k===focused||k===b) continue; R2COV.delete(k); v.dead=true; if(v.t) v.t.dispose(); }   /* 最多留 5 張 */
++    R2.initTexture(t); e.ready=true;
++  })();
++}
++function r2Neighbors(b){   /* 閱讀中：先備好前後兩本的封面（左右滑換書用） */
++  if(focused!==b) return; const list=books.filter(x=>!x.hidden||x===b).sort((p,q)=>p.i-q.i), i=list.indexOf(b); if(i<0||list.length<2) return;
++  r2CoverPrep(list[(i+1)%list.length]); r2CoverPrep(list[(i-1+list.length)%list.length]);
++}
+ function ensurePagesNow(b){   /* 要翻開了：還沒做好的頁立刻先畫（照片已到就直接畫進去，否則之後補） */
+   const im=b.pageImgs||null;
+   for(const left of [true,false]) if(!(left?b.pageL:b.pageR)) attachPage(b,left,pageTex(pageCanvas(b,left,im)),!im);
+@@ -1419,6 +1446,7 @@ function restoreBook(b){
+   scene2.remove(b.obj); scene.add(b.obj);
+   [b.acr,b.acrR,b.print,b.spine].forEach(m=>m.material.dispose());
+   b.acr.material=b.acrR.material=acrylicMat; b.print.material=PRINT[b.e.cat]; b.spine.material=spineMat;
++  if(b.frontMat0){ if(b.front.material===b.frontClone){ b.frontClone.dispose(); b.front.material=b.frontMat0; } b.frontMat0=b.frontClone=null; }   /* 特寫時專屬封面才載好的話，保留新的 */
+   [b.pageL,b.pageR].forEach(m=>{ if(!m) return; m.parent.remove(m); m.material.map.dispose(); m.material.dispose(); });
+   b.pageL=b.pageR=null; b.pagesP=null; b.pageBare=false; b.pageGen=(b.pageGen||0)+1;
+   b.away=false;
+@@ -1432,7 +1460,7 @@ async function focusBook(b){
+   document.body.classList.add("focus");
+   await flyIn(b);
+   state="focus"; capShow(b);
+-  schedulePages(b);   /* 書停穩了才做內頁 */
++  schedulePages(b).then(()=>r2Neighbors(b));   /* 書停穩了才做內頁；內頁好了再備前後兩本的封面 */
+ }
+ /* 特寫中左右滑：左滑＝下一號、右滑＝前一號（篩選時只在顯示中的書之間切換） */
+ async function swapFocus(dir){
+@@ -1454,7 +1482,7 @@ async function swapFocus(dir){
+   capShow(nb);
+   restoreBook(old); old.obj.position.copy(old.from.p); old.obj.quaternion.copy(old.from.q); old.obj.scale.setScalar(old.from.s);
+   state="focus";
+-  schedulePages(nb);
++  schedulePages(nb).then(()=>r2Neighbors(nb));
+ }
+ async function openSeq(){
+   const b=focused; state="busy"; const A=.06; capHide();
+@@ -1737,6 +1765,28 @@ function warmR2(){ if(r2Warm) return; try{   /* 已經點開書也照樣準備
+   let i=0; const up=()=>{ if(i<texs.length){ if(!focused) R2.initTexture(texs[i++]); setTimeout(up,40); } }; setTimeout(up,300);
+ }catch(e){} }
+ requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(warmR2,0)));
++/* 封面預先上傳（主畫面）：100 本書各有自己的封面，原本要等書第一次進入畫面，才在那一格同步解碼、上傳；
++   鏡頭飛行或拖曳時同一格常要傳 2–3 張而卡頓。改成在背景一張一張先準備好：先在背景解碼，每兩格最多上傳一張。畫面完全相同。
++   100 張全部上傳約佔 450MB 顯示記憶體：電腦、或記憶體 6GB 以上的手機才全部先傳；其他手機（含 iPhone，查不到記憶體）只先傳鏡頭附近的。 */
++const PUMP_ALL=!MOBILE||(navigator.deviceMemory||0)>=6;
++function pumpNext(){   /* 下一張要傳的：全部先傳就照順序；否則挑鏡頭看的位置 9 以內、最近的那本（不是封面的貼圖不限） */
++  if(PUMP_ALL||!COVER_Q.length) return COVER_Q.shift();
++  const P=cam.position.clone().addScaledVector(new V3(0,0,-1).applyQuaternion(cam.quaternion),view.ref||4.4); let k=-1, bd=81;
++  COVER_Q.forEach((t,i)=>{ const b=t.userData.coverBook, d=b?b.base.distanceToSquared(P):0; if(d<bd){ bd=d; k=i; } });
++  return k<0?null:COVER_Q.splice(k,1)[0];
++}
++async function coverPump(){
++  const seen=new Set(COVER_Q);   /* 場景裡其他還沒上傳的貼圖（各獎項的封面印刷、共用封面等）也排在最前面 */
++  scene.traverse(o=>{ if(!o.material) return; for(const m of [].concat(o.material)) for(const t of [m.map,m.emissiveMap]) if(t&&t.isTexture&&!seen.has(t)){ seen.add(t); COVER_Q.unshift(t); } });
++  for(let idle=0; idle<120; ){   /* 30 秒內沒有新載好的封面就結束（只傳附近的：等鏡頭移過去） */
++    const t=pumpNext();
++    if(!t){ if(!COVER_Q.length) idle++; await new Promise(r=>setTimeout(r,COVER_Q.length?400:250)); continue; }
++    idle=0; if(R1.properties.get(t).__webglInit) continue;   /* 已經上傳過（書早就入鏡了） */
++    const im=t.image; if(im&&im.decode) await im.decode().catch(()=>{});
++    await afterFrame(); await afterFrame(); R1.initTexture(t);
++  }
++}
++requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(coverPump,0)));
+ const DTMAX=location.search.includes("fast")?.6:.05; const clock=new THREE.Clock(); let hintT=0;
+ function frame(){
+   const raw=clock.getDelta(), dt=Math.min(DTMAX,raw), t=clock.elapsedTime; adaptQuality(raw,dt);
+@@ -1752,7 +1802,8 @@ function frame(){
+   /* 滑過：書本停住 */
+   if(state==="field" && !(drag&&drag.moved) && mouse.type==="mouse" && (mouse.moved||(mouse.tick=(mouse.tick|0)+1)%3===0)){ mouse.moved=false;   /* 滑鼠有動才每格檢查，沒動時每 3 格一次 */
+     hoverChar=pickChar(mouse.x,mouse.y); const h=hoverChar?null:pickBook(mouse.x,mouse.y);
+-    if(h!==hovered){ hovered=h; if(h){ tip.innerHTML=`${h.e.cat}<b></b>`; tip.querySelector("b").textContent=h.e.name; } tip.classList.toggle("on",!!h); }
++    if(h!==hovered){ hovered=h; if(h){ tip.innerHTML=`${h.e.cat}<b></b>`; tip.querySelector("b").textContent=h.e.name; } tip.classList.toggle("on",!!h);
++      clearTimeout(r2HoverT); if(h) r2HoverT=setTimeout(()=>{ if(hovered===h&&state==="field") r2CoverPrep(h); },150); }   /* 滑鼠停在書上：先準備特寫封面 */
+     document.body.classList.toggle("pointer",!!(h||hoverChar));
+     if(h){ const tx=Math.min(mouse.x+18,innerWidth-tip.offsetWidth-12), ty=Math.min(mouse.y+20,innerHeight-tip.offsetHeight-12); tip.style.transform=`translate(${tx}px,${ty}px)`; }
+   }
