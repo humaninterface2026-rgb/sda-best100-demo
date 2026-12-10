@@ -1,0 +1,89 @@
+diff --git a/index.html b/index.html
+index a6fc8c6..f42f5da 100644
+--- a/index.html
++++ b/index.html
+@@ -7,6 +7,15 @@
+ <title>2026 Shopping Design Award｜Taiwan Design BEST100</title>
+ <link rel="preload" href="assets/fonts/NotoSansTC-VF.woff2" as="font" type="font/woff2" crossorigin>
+ <link rel="preload" href="assets/fonts/Mulish-VF.woff2" as="font" type="font/woff2" crossorigin>
++<!-- 開場要等的檔案：一開始就同時下載，不必等 three.js 執行完才開始（設定要和實際讀取時一致，才不會下載兩次） -->
++<link rel="preload" href="assets/chars_v3.c3z" as="fetch" crossorigin>
++<link rel="preload" href="assets/chars.json" as="fetch" crossorigin>
++<link rel="preload" href="assets/acrylic.json" as="fetch" crossorigin>
++<link rel="preload" href="assets/cover1g.jpg" as="image" crossorigin>
++<link rel="preload" href="assets/cover2g.jpg" as="image" crossorigin>
++<link rel="preload" href="assets/cover3g.jpg" as="image" crossorigin>
++<link rel="preload" href="assets/cover4g.jpg" as="image" crossorigin>
++<link rel="preload" href="assets/spine.png" as="image" crossorigin>
+ <style>
+ @font-face{font-family:"Noto Sans TC";src:url("assets/fonts/NotoSansTC-VF.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+ @font-face{font-family:"Mulish";src:url("assets/fonts/Mulish-VF.woff2") format("woff2");font-weight:200 1000;font-style:normal;font-display:swap}
+@@ -166,9 +175,36 @@ const N=DATA.length, pad=n=>String(n).padStart(3,"0");
+ 
+ /* ================= 載入 ================= */
+ const FONT='"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif';
++/* 角色模型：讀壓縮過的 .c3z（tools/pack_chars.py 產生，比原本 base64 的 JSON 小 30%，還原後逐位元相同，也省掉手機解析大段文字的時間）；
++   瀏覽器不支援解壓縮、或讀取失敗時，改讀原本的 JSON。 */
++function unpackC3Z(buf){
++  const dv=new DataView(buf), u8=new Uint8Array(buf);
++  if(dv.getUint32(0,true)!==0x315A3343) throw new Error("c3z");   /* "C3Z1" */
++  const L=dv.getUint32(4,true), ml=dv.getUint32(12,true); let p=16;
++  const meta=JSON.parse(new TextDecoder().decode(u8.subarray(p,p+ml))); p+=ml;
++  const np=dv.getUint32(p,true); p+=4; const parts=[]; for(let i=0;i<np;i++){ const q=p+20*i; parts.push([0,4,8,12,16].map(k=>dv.getUint32(q+k,true))); } p+=20*np;
++  const ls=dv.getUint32(p,true), ln=dv.getUint32(p+4,true), li=dv.getUint32(p+8,true); p+=12;
++  const sh=u8.subarray(p,p+ls); p+=ls; const nrm=u8.subarray(p,p+ln); p+=ln; const idx=u8.subarray(p,p+li); p+=li;
++  const out=new ArrayBuffer(L), o8=new Uint8Array(out), n=ls/4, pos=new Uint8Array(ls);
++  for(let k=0;k<4;k++){ const pl=sh.subarray(k*n,(k+1)*n); for(let i=0;i<n;i++) pos[i*4+k]=pl[i]; }   /* 座標：位元組分組還原 */
++  let pp=0, pn=0, q=0;
++  for(const [off,nv,io,ni,u32] of parts){
++    o8.set(pos.subarray(pp,pp+nv*12),off); pp+=nv*12; o8.set(nrm.subarray(pn,pn+nv*3),off+nv*12); pn+=nv*3;
++    const a=u32?new Uint32Array(out,io,ni):new Uint16Array(out,io,ni); let prev=0;   /* 索引：差值還原 */
++    for(let i=0;i<ni;i++){ let z=0, m=1, c; do{ c=idx[q++]; z+=(c&127)*m; m*=128; }while(c>=128); prev+=(z%2)?-(z+1)/2:z/2; a[i]=prev; }
++  }
++  const lg=dv.getUint32(p,true); p+=4; const e=p+lg;
++  while(p<e){ const s0=dv.getUint32(p,true), l=dv.getUint32(p+4,true); p+=8; o8.set(u8.subarray(p,p+l),s0); p+=l; }
++  return [meta,out];
++}
++function loadChars(base){
++  const viaJson=()=>fetch(base+".json").then(r=>r.json()).then(j=>{ const bin=atob(j.b64), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return [j.meta,u.buffer]; });
++  if(typeof DecompressionStream==="undefined") return viaJson();
++  return fetch(base+".c3z").then(r=>{ if(!r.ok) throw new Error(r.status); return new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(); }).then(unpackC3Z).catch(()=>viaJson());
++}
+ const [CHARS, ACR, C3M, C3B] = await Promise.all([fetch("assets/chars.json").then(r=>r.json()), fetch("assets/acrylic.json").then(r=>r.json()),
+-  fetch("assets/chars_v3.json").then(r=>r.json()).then(j=>{ const bin=atob(j.b64), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return [j.meta,u.buffer]; })]).then(([a,b,[m,buf]])=>[a,b,m,buf]);
+-const CHAR_IMG=await Promise.all([1,2,3,4].map(i=>new Promise(r=>{ const im=new Image(); im.onload=()=>r(im); im.onerror=()=>r(im); im.src=`assets/char${i}.png`; })));
++  loadChars("assets/chars_v3")]).then(([a,b,[m,buf]])=>[a,b,m,buf]);
++const CHAR_IMG=[1,2,3,4].map(()=>new Image());   /* 內頁的備用角色圖（書沒有專屬角色圖時才用）：不擋開場，畫面出來後才下載（見檔尾） */
+ try{ await Promise.all(["300","400","500","700","900"].map(w=>document.fonts.load(`${w} 40px "Noto Sans TC"`,"2026年度設計BEST")).concat([document.fonts.load(`200 40px "Mulish"`,"Shopping Design")])); }catch(e){}
+ const texLoader=new THREE.TextureLoader();
+ const loadTex=u=>new Promise(r=>texLoader.load(u,t=>{t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;r(t);},undefined,()=>r(null)));
+@@ -258,7 +294,7 @@ function buildTrophy(e){
+ 
+ /* 書盒散佈：大空間中的不規則分布 */
+ const books=[];
+-const COVER_Q=[];   /* 載入好的專屬封面，排隊在背景先上傳（見 coverPump） */
++const COVER_Q=[], COVER_JOBS=[];   /* 載入好的專屬封面，排隊在背景先上傳（見 coverPump） */
+ {
+   const pts=[]; let guard=0;
+   while(pts.length<N && guard++<20000){
+@@ -279,7 +315,7 @@ const COVER_Q=[];   /* 載入好的專屬封面，排隊在背景先上傳（見
+   const CUSTOM_COVERS=Array.from({length:100},(_,i)=>i+1);
+   CUSTOM_COVERS.forEach(no=>{ const b=books[no-1]; if(!b) return; const id=String(no).padStart(3,"0");
+     b.e.coverChar=`covers/${id}c.png`;
+-    loadTex(`assets/covers/${id}.jpg`).then(t=>{ if(t){ b.front.material=faithful(t); t.userData.coverBook=b; COVER_Q.push(t); } }); });
++    COVER_JOBS.push({b,id}); });   /* 實際載入在檔尾：從鏡頭看的位置最近的開始 */
+   books.forEach(b=>{ b.home=b.base.clone(); b.target=b.base.clone(); b.vis=1; b.hidden=false; });
+   books.forEach(b=>{ b.near=books.filter(o=>o!==b).sort((p,q)=>p.base.distanceTo(b.base)-q.base.distanceTo(b.base)).slice(0,6); });
+ }
+@@ -1825,6 +1861,11 @@ function frame(){
+   if(focused) R2._cleared=false;
+   requestAnimationFrame(frame);
+ }
++/* 專屬封面依距離載入：從鏡頭看的位置最近的開始，一次 6 張（網路慢時，看得到的書先換上正確封面） */
++{ const P=new V3(view.x,view.y,view.z-(view.ref||4.4)); COVER_JOBS.sort((p,q)=>p.b.base.distanceToSquared(P)-q.b.base.distanceToSquared(P));
++  let i=0; const next=()=>{ const j=COVER_JOBS[i++]; if(!j) return; loadTex(`assets/covers/${j.id}.jpg`).then(t=>{ if(t){ j.b.front.material=faithful(t); t.userData.coverBook=j.b; COVER_Q.push(t); } next(); }); };
++  for(let k=0;k<6;k++) next(); }
++requestAnimationFrame(()=>setTimeout(()=>CHAR_IMG.forEach((im,i)=>{ im.src=`assets/char${i+1}.png`; }),0));
+ hintT=-2; document.getElementById("loading").style.opacity=0; setTimeout(()=>document.getElementById("loading").remove(),900);
+ if(DTMAX>.1){ window.__cc=()=>{ let m=1e9; const S=chars.map(c=>{const p=[];const rc=bodySpheres(c,p);return {p,rc};}); for(let i=0;i<chars.length;i++)for(let j=i+1;j<chars.length;j++)for(const a of S[i].p)for(const b of S[j].p) m=Math.min(m,a.distanceTo(b)-S[i].rc-S[j].rc); return m; }; window.__coll=()=>{ collideBooks.max=0; collideBooks(); const a=collideBooks.max; collideBooks.max=0; collideBooks(); return [a,collideBooks.max]; }; window.__showcase=()=>{ books.forEach(b=>b.hidden=true); const types=["c007","c018","c020","c024","c039","c072","c073"]; types.forEach((t,i)=>{ const c=chars.find(x=>x.type===t&&!x.bg&&!x.showcase); c.showcase=true; c.root.quaternion.identity(); c.inner.rotation.set(0,0,0); c.inner.scale.set(1,1,1); c.body.rotation.set(0,0,0); c.body.position.set(0,0,0); c.root.scale.setScalar(1.3/char3d(t).h); c.root.position.set(-5.4+i*1.8,-1,-2); }); chars.filter(c=>!c.showcase).forEach(c=>{ c.root.visible=false; c.showcase=true; }); view.x=view.tx=0; view.y=view.ty=0; view.z=view.tz=4; }; window.__dbg={pick:pickChar,chars,view,books,get state(){return state;},get focused(){return focused;},get lastTap(){return lastTap;},touches}; window.__cam=cam; window.__pg={drawLeft,drawRight,DATA,loadPhotos,fontsFor,loadImg}; }
+ requestAnimationFrame(frame);
