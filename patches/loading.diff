@@ -1,5 +1,5 @@
 diff --git a/index.html b/index.html
-index a6fc8c6..f42f5da 100644
+index 94fbdcc..c362c8c 100644
 --- a/index.html
 +++ b/index.html
 @@ -7,6 +7,15 @@
@@ -75,7 +75,7 @@ index a6fc8c6..f42f5da 100644
    books.forEach(b=>{ b.home=b.base.clone(); b.target=b.base.clone(); b.vis=1; b.hidden=false; });
    books.forEach(b=>{ b.near=books.filter(o=>o!==b).sort((p,q)=>p.base.distanceTo(b.base)-q.base.distanceTo(b.base)).slice(0,6); });
  }
-@@ -1825,6 +1861,11 @@ function frame(){
+@@ -1830,6 +1866,11 @@ function frame(){
    if(focused) R2._cleared=false;
    requestAnimationFrame(frame);
  }

@@ -1030,8 +1030,13 @@ const NOHEAD="，。、」』》〉）：；！？,.;:!?)%";
 /* 標點半形（置中於半格）＋字距 TRK（em），對應 AI 排版 */
 const HALFP="，。、：；！？「」『』《》〈〉（）"; let TRK=0; const BODY_TRK=.135;
 const emOf=g=>parseFloat(g.font.match(/([\d.]+)px/)[1]);
-function tW(g,t){ const em=emOf(g); if(t.length===1&&HALFP.includes(t)) return em*(.5+TRK); return g.measureText(t).width+[...t].length*TRK*em; }
-function putT(g,t,cx,y){ if(t.length===1&&HALFP.includes(t)){ const em=emOf(g), m=g.measureText(t); g.fillText(t,cx+em*.25-(m.actualBoundingBoxRight-m.actualBoundingBoxLeft)/2,y); return; }
+/* 括號、冒號比一般半形標點多留一點空間，避免貼住文字：開括號靠外側、閉括號靠外側、冒號置中 */
+const OPENP="「『《〈（", CLOSEP="」』》〉）", WIDEP=OPENP+CLOSEP+"：；";
+const pW=t=>TRK>=.1?.5: t==="。"?.8: WIDEP.includes(t)?.62:.5;   /* 內文已有字距，只對標題、名稱等緊排文字加寬 */
+function tW(g,t){ const em=emOf(g); if(t.length===1&&HALFP.includes(t)) return em*(pW(t)+TRK); return g.measureText(t).width+[...t].length*TRK*em; }
+function putT(g,t,cx,y){ if(t.length===1&&HALFP.includes(t)){ const em=emOf(g), m=g.measureText(t), L=m.actualBoundingBoxLeft, R=m.actualBoundingBoxRight, sw=em*pW(t), gap=em*.1;
+    const x=sw<em*.55? cx+sw/2-(R-L)/2 : OPENP.includes(t)? cx+sw-gap-R : CLOSEP.includes(t)? cx+gap+L : cx+sw/2-(R-L)/2;
+    g.fillText(t,x,y); return; }
   if(!TRK){ g.fillText(t,cx,y); return; } const em=emOf(g); for(const c of t){ g.fillText(c,cx,y); cx+=g.measureText(c).width+TRK*em; } }
 function layoutText(g,text,maxW){
   const tk=text.replace(/\s*\n\s*/g," ").match(/[A-Za-z0-9’'&.+:%]+[\-\/]?|[\-\/]|\s+|./g)||[]; const lines=[]; let cur=[], w=0;

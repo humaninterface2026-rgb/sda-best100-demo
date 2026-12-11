@@ -1,5 +1,5 @@
 diff --git a/index.html b/index.html
-index 519c466..85bcd05 100644
+index a3b6f02..d0053c7 100644
 --- a/index.html
 +++ b/index.html
 @@ -397,6 +397,10 @@ function makeChar(type,idx,size){
@@ -313,7 +313,7 @@ index 519c466..85bcd05 100644
    }
    /* 跟隨動作：依移動加速度讓身體慢半拍地傾斜、伸縮 */
    if(c.prev&&dt>0){ vC.subVectors(c.root.position,c.prev).divideScalar(dt); c.accS.lerp(vC.clone().sub(c.vel).divideScalar(dt),1-Math.exp(-dt*6)); c.vel.copy(vC); }
-@@ -937,8 +1130,6 @@ function centerOnBook(cat){
+@@ -942,8 +1135,6 @@ function centerOnBook(cat){
  
  /* ================= 攝影機控制：滾輪縮放、拖曳平移 ================= */
  const view={x:0,y:0,z:9, tx:0,ty:0,tz:9, vx:0,vy:0, ref:9};
@@ -322,7 +322,7 @@ index 519c466..85bcd05 100644
  const focusD=()=>DESK_NEAR?NEAR_D:(view.maxD||4.4);
  const WIDE_REF=()=>DESK_NEAR?4.4:Math.max(4.4,view.maxD||4.4);   /* 最廣的縮放程度 */
  /* 起始畫面：隨機挑一個中景視角（前方不能太近、視野內要有一定數量的書） */
-@@ -962,7 +1153,9 @@ function startView(smooth){
+@@ -967,7 +1158,9 @@ function startView(smooth){
  startView(false);
  /* 一開始：先把鏡頭放到起始位置，再把角色放到不在近景的書上，避讓量直接到位（不從畫面前方滑過） */
  cam.position.set(view.x,view.y,view.z); cam.lookAt(view.x,view.y,view.z-10); cam.updateMatrixWorld(); CAM_READY=true;
@@ -333,7 +333,7 @@ index 519c466..85bcd05 100644
  { camF.set(0,0,-1).applyQuaternion(cam.quaternion); camR.set(1,0,0).applyQuaternion(cam.quaternion); camU.set(0,1,0).applyQuaternion(cam.quaternion);
    const tz=viewTarget?viewTarget.base.clone().sub(cam.position).dot(camF):4, lim=Math.max(1.1,tz-.45);
    for(const b of books){ if(b===viewTarget) continue; b.avoid=b.avoid||new V3(); avoidTarget(b.base,.62,lim,b.avoid); }
-@@ -1062,7 +1255,7 @@ addEventListener("keydown",ev=>{ if(state==="focus"&&(ev.key==="ArrowLeft"||ev.k
+@@ -1067,7 +1260,7 @@ addEventListener("keydown",ev=>{ if(state==="focus"&&(ev.key==="ArrowLeft"||ev.k
  function pointerAt(x,y,z,out){ setNdc(x,y); ray.setFromCamera(ndc,cam); const dz=ray.ray.direction.dot(camF); return out.copy(ray.ray.origin).addScaledVector(ray.ray.direction,z/Math.max(.05,dz)); }
  function grabChar(c,d){
    camF.set(0,0,-1).applyQuaternion(cam.quaternion); camR.set(1,0,0).applyQuaternion(cam.quaternion);

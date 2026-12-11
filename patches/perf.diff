@@ -1,5 +1,5 @@
 diff --git a/index.html b/index.html
-index 85bcd05..0b48786 100644
+index d0053c7..12f9d99 100644
 --- a/index.html
 +++ b/index.html
 @@ -21,6 +21,8 @@ TYPE    Noto Sans TC
@@ -141,7 +141,7 @@ index 85bcd05..0b48786 100644
        if(best>0){
          a.root.position.addScaledVector(n,best*fa); b.root.position.addScaledVector(n,-best*fb);
          if(!a.bg) a.sep.addScaledVector(n,best*fa); if(!b.bg) b.sep.addScaledVector(n,-best*fb);
-@@ -1218,7 +1233,7 @@ addEventListener("pointerdown",ev=>{
+@@ -1223,7 +1238,7 @@ addEventListener("pointerdown",ev=>{
    }
  });
  addEventListener("pointermove",ev=>{
@@ -150,7 +150,7 @@ index 85bcd05..0b48786 100644
    if(drag&&drag.char&&!drag.held&&!pinch&&state==="field"&&Math.hypot(ev.clientX-drag.x,ev.clientY-drag.y)>6){ clearTimeout(drag.timer); grabChar(drag.char,drag); }
    if(drag&&drag.held){ holdMove(drag,ev.clientX,ev.clientY,ev.timeStamp); return; }
    if(drag&&!pinch){
-@@ -1467,6 +1482,28 @@ function layoutLogo(){
+@@ -1472,6 +1487,28 @@ function layoutLogo(){
    Object.assign(catsEl.style,{right:(50*k-28)+"px",top:top+"px",bottom:bottom+"px",width:(Math.min(mw,W<700?W*.6:340)+28)+"px"});
  }
  addEventListener("resize",layoutLogo); layoutLogo();
@@ -179,7 +179,7 @@ index 85bcd05..0b48786 100644
  Promise.all([...document.querySelectorAll("#splash img")].map(im=>im.complete?0:new Promise(r=>{im.onload=im.onerror=r;}))).then(()=>{ layoutLogo(); requestAnimationFrame(()=>requestAnimationFrame(()=>document.body.classList.remove("boot"))); });
  
  /* ================= 主迴圈 ================= */
-@@ -1531,7 +1568,39 @@ if(DOF.ok){
+@@ -1536,7 +1573,39 @@ if(DOF.ok){
  }
  function dofSize(){ if(!DOF.ok) return; const v=R1.getDrawingBufferSize(new THREE.Vector2()), pr=R1.getPixelRatio();
    dofRT.setSize(v.x,v.y); dofQ.uniforms.res.value.copy(v); dofQ.uniforms.k.value=4.2*pr; dofQ.uniforms.maxR.value=3.6*pr; dofQ.uniforms.pr.value=v.x/innerWidth; dofQ.uniforms.css.value.set(innerWidth,innerHeight); }
@@ -219,7 +219,7 @@ index 85bcd05..0b48786 100644
    if(!DOF.ok){ R1.render(scene,cam); return; }
    let tgt=clamp(view.ref||view.maxD||4.4,1.2,(view.maxD||4.4)*1.4);
    /* 正在飄過來的書、或畫面中央正在看的那本：焦點跟著它的距離 */
-@@ -1541,11 +1610,11 @@ function renderMain(dt){
+@@ -1546,11 +1615,11 @@ function renderMain(dt){
    R1.setRenderTarget(dofRT); R1.render(scene,cam); R1.setRenderTarget(null); R1.render(dofScene,dofCam);
  }
  
@@ -233,7 +233,7 @@ index 85bcd05..0b48786 100644
    for(let i=tweens.length-1;i>=0;i--){ const w=tweens[i]; w.t+=dt*1000; const k=Math.min(1,w.t/w.ms); w.fn(k); if(k>=1){ tweens.splice(i,1); w.res(); } }
    if(MOBILE){ const gx=gyro.on?gyro.x:Math.sin(t*.23)*.35, gy=gyro.on?gyro.y:Math.sin(t*.17+1)*.25;   /* 沒有感測器時改為緩慢自動擺動 */
      mouse.nx+=(gx-mouse.nx)*(1-Math.exp(-dt*5)); mouse.ny+=(gy-mouse.ny)*(1-Math.exp(-dt*5)); }
-@@ -1556,7 +1625,7 @@ function frame(){
+@@ -1561,7 +1630,7 @@ function frame(){
    view.z+=(view.tz-view.z)*(1-Math.exp(-dt*6));
    cam.position.set(view.x+mouse.nx*.25,view.y+mouse.ny*.15,view.z); cam.lookAt(view.x+mouse.nx*.05,view.y+mouse.ny*.03,view.z-10);
    /* 滑過：書本停住 */

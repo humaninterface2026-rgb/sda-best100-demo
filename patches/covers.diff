@@ -1,5 +1,5 @@
 diff --git a/index.html b/index.html
-index a7c20f6..a6fc8c6 100644
+index 514dc7a..94fbdcc 100644
 --- a/index.html
 +++ b/index.html
 @@ -258,6 +258,7 @@ function buildTrophy(e){
@@ -19,7 +19,7 @@ index a7c20f6..a6fc8c6 100644
    books.forEach(b=>{ b.home=b.base.clone(); b.target=b.base.clone(); b.vis=1; b.hidden=false; });
    books.forEach(b=>{ b.near=books.filter(o=>o!==b).sort((p,q)=>p.base.distanceTo(b.base)-q.base.distanceTo(b.base)).slice(0,6); });
  }
-@@ -1223,6 +1224,7 @@ addEventListener("pointerdown",ev=>{
+@@ -1228,6 +1229,7 @@ addEventListener("pointerdown",ev=>{
    drag={x:ev.clientX,y:ev.clientY,t:performance.now(),moved:false,lx:ev.clientX,ly:ev.clientY}; view.glide=false; view.vx=view.vy=0;
    if(state==="field") dimMenu(true);
    const pc=state==="field"?pickCharLoose(ev.clientX,ev.clientY):null;
@@ -27,7 +27,7 @@ index a7c20f6..a6fc8c6 100644
    if(pc){ /* 按住角色（短暫停留或一拖動）→ 抓住 */
      const d0=drag; d0.char=pc;
      drag.timer=setTimeout(()=>{ if(drag===d0&&!d0.held&&state==="field"&&!pinch) grabChar(pc,d0); },200);
-@@ -1365,6 +1367,8 @@ function prepFocus(b){
+@@ -1370,6 +1372,8 @@ function prepFocus(b){
    scene.remove(b.obj); scene2.add(b.obj);
    /* 專屬材質（可單獨淡出） */
    b.acr.material=makeAcrylic(); b.acrR.material=makeAcrylic(); b.print.material=b.print.material.clone(); b.spine.material=spineMat.clone();
@@ -36,7 +36,7 @@ index a7c20f6..a6fc8c6 100644
    b.pageGen=(b.pageGen||0)+1; b.pageL=b.pageR=null; b.pagesP=null; b.pageBare=false;   /* 內頁延後產生（見 schedulePages） */
    pageAssets(b);   /* 照片、字型先開始載 */
  }
-@@ -1402,6 +1406,29 @@ function schedulePages(b){
+@@ -1407,6 +1411,29 @@ function schedulePages(b){
      if(live()&&b.pageBare){ b.pageBare=false; fillPhotos(b); }
    });
  }
@@ -66,7 +66,7 @@ index a7c20f6..a6fc8c6 100644
  function ensurePagesNow(b){   /* 要翻開了：還沒做好的頁立刻先畫（照片已到就直接畫進去，否則之後補） */
    const im=b.pageImgs||null;
    for(const left of [true,false]) if(!(left?b.pageL:b.pageR)) attachPage(b,left,pageTex(pageCanvas(b,left,im)),!im);
-@@ -1419,6 +1446,7 @@ function restoreBook(b){
+@@ -1424,6 +1451,7 @@ function restoreBook(b){
    scene2.remove(b.obj); scene.add(b.obj);
    [b.acr,b.acrR,b.print,b.spine].forEach(m=>m.material.dispose());
    b.acr.material=b.acrR.material=acrylicMat; b.print.material=PRINT[b.e.cat]; b.spine.material=spineMat;
@@ -74,7 +74,7 @@ index a7c20f6..a6fc8c6 100644
    [b.pageL,b.pageR].forEach(m=>{ if(!m) return; m.parent.remove(m); m.material.map.dispose(); m.material.dispose(); });
    b.pageL=b.pageR=null; b.pagesP=null; b.pageBare=false; b.pageGen=(b.pageGen||0)+1;
    b.away=false;
-@@ -1432,7 +1460,7 @@ async function focusBook(b){
+@@ -1437,7 +1465,7 @@ async function focusBook(b){
    document.body.classList.add("focus");
    await flyIn(b);
    state="focus"; capShow(b);
@@ -83,7 +83,7 @@ index a7c20f6..a6fc8c6 100644
  }
  /* 特寫中左右滑：左滑＝下一號、右滑＝前一號（篩選時只在顯示中的書之間切換） */
  async function swapFocus(dir){
-@@ -1454,7 +1482,7 @@ async function swapFocus(dir){
+@@ -1459,7 +1487,7 @@ async function swapFocus(dir){
    capShow(nb);
    restoreBook(old); old.obj.position.copy(old.from.p); old.obj.quaternion.copy(old.from.q); old.obj.scale.setScalar(old.from.s);
    state="focus";
@@ -92,7 +92,7 @@ index a7c20f6..a6fc8c6 100644
  }
  async function openSeq(){
    const b=focused; state="busy"; const A=.06; capHide();
-@@ -1737,6 +1765,28 @@ function warmR2(){ if(r2Warm) return; try{   /* 已經點開書也照樣準備
+@@ -1742,6 +1770,28 @@ function warmR2(){ if(r2Warm) return; try{   /* 已經點開書也照樣準備
    let i=0; const up=()=>{ if(i<texs.length){ if(!focused) R2.initTexture(texs[i++]); setTimeout(up,40); } }; setTimeout(up,300);
  }catch(e){} }
  requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(warmR2,0)));
@@ -121,7 +121,7 @@ index a7c20f6..a6fc8c6 100644
  const DTMAX=location.search.includes("fast")?.6:.05; const clock=new THREE.Clock(); let hintT=0;
  function frame(){
    const raw=clock.getDelta(), dt=Math.min(DTMAX,raw), t=clock.elapsedTime; adaptQuality(raw,dt);
-@@ -1752,7 +1802,8 @@ function frame(){
+@@ -1757,7 +1807,8 @@ function frame(){
    /* 滑過：書本停住 */
    if(state==="field" && !(drag&&drag.moved) && mouse.type==="mouse" && (mouse.moved||(mouse.tick=(mouse.tick|0)+1)%3===0)){ mouse.moved=false;   /* 滑鼠有動才每格檢查，沒動時每 3 格一次 */
      hoverChar=pickChar(mouse.x,mouse.y); const h=hoverChar?null:pickBook(mouse.x,mouse.y);
